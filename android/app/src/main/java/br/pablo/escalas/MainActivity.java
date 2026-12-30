@@ -28,7 +28,7 @@ public class MainActivity extends Activity {
     // Web Client ID (OAuth) do projeto Firebase escalalouvor-4161c.
     // Preencher apos registrar o app Android (br.pablo.escalas + SHA-1 da chave)
     // no console: Authentication > Google > Web SDK configuration.
-    static final String WEB_CLIENT_ID = "";
+    static final String WEB_CLIENT_ID = "381055501836-3cfvcp904esojq9f54su85af2qsfjf9b.apps.googleusercontent.com";
     private boolean signInInFlight = false;
     WebView w;
 

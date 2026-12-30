@@ -26,6 +26,7 @@ import { LoginView } from './components/LoginView';
 import { OnboardingView } from './components/OnboardingView';
 import { AguardandoView } from './components/AguardandoView';
 import { SuperAdminView } from './components/SuperAdminView';
+import { AdminView } from './components/AdminView';
 import { Navbar } from './components/Navbar';
 import { HomeDashboard } from './components/HomeDashboard';
 import { EscalasList } from './components/EscalasList';
@@ -921,6 +922,7 @@ export default function App() {
             onGoogleLogin={handleGoogleLogin} onUseLocalMode={handleUseLocalMode}
             isLoading={isLoading} errorMessage={errorMessage} />
         )}
+        {activeTab === 'admin' && (<AdminView uid={uid} isLeader={isLeader} ministryId={localStorage.getItem('escalas_ministry_id')} />)}
         {activeTab === 'perfil' && (
           <PerfilView user={user} isLeader={isLeader} ministerio={currentMinisterio}
             appData={appData}

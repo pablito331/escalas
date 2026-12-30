@@ -93,7 +93,8 @@ export type ActiveTab =
   | 'membros' 
   | 'disponibilidade' 
   | 'perfil' 
-  | 'setup';
+  | 'setup'
+  | 'admin';
 
 // ─── Sistema de Ministérios ───────────────────────────────────────────────────
 

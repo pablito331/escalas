@@ -6,25 +6,27 @@ service cloud.firestore {
       return signedIn() && exists(/databases/$(database)/documents/ministries/$(mid)/members/$(request.auth.uid))
         && get(/databases/$(database)/documents/ministries/$(mid)/members/$(request.auth.uid)).data.status == 'approved';
     }
+    function superAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
     function leader(mid) {
       return member(mid) && get(/databases/$(database)/documents/ministries/$(mid)/members/$(request.auth.uid)).data.role in ['leader','admin'];
     }
+    match /admins/{uid} { allow read: if signedIn() && uid == request.auth.uid; allow write: if false; } // criado so no console
     match /users/{uid} {
       allow read, write: if signedIn() && uid == request.auth.uid;
     }
     match /ministries/{mid} {
       allow read: if signedIn(); // nome/codigo p/ entrar por convite; membros e dados seguem protegidos
       allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
-      allow update, delete: if leader(mid);
+      allow update, delete: if leader(mid) || superAdmin();
       match /members/{uid} {
-        allow read: if member(mid) || (signedIn() && uid == request.auth.uid);
+        allow read: if member(mid) || superAdmin() || (signedIn() && uid == request.auth.uid);
         allow create: if signedIn() && uid == request.auth.uid && (request.resource.data.status == 'pending' || get(/databases/$(database)/documents/ministries/$(mid)).data.ownerUid == request.auth.uid);
-        allow update: if leader(mid) || (signedIn() && uid == request.auth.uid && resource.data.status == 'pending');
-        allow delete: if leader(mid);
+        allow update: if leader(mid) || superAdmin() || (signedIn() && uid == request.auth.uid && resource.data.status == 'pending');
+        allow delete: if leader(mid) || superAdmin();
       }
       match /{col}/{doc} {
-        allow read: if member(mid);
-        allow write: if member(mid) && col in ['schedules','scheduleMembers','songs','scheduleSongs','availability'];
+        allow read: if member(mid) || superAdmin();
+        allow write: if (member(mid) || superAdmin()) && col in ['schedules','scheduleMembers','songs','scheduleSongs','availability'];
       }
     }
   }

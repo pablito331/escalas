@@ -120,3 +120,11 @@ export async function loadMinistryAppData(mid: string) {
       (await getDocs(col(mid, c))).docs.map((d) => ({ id: d.id, ...d.data() }))));
   return { members, schedules, songs, scheduleSongs, availability };
 }
+
+// ── Admin geral (PIN) + admin do lider ──
+export async function listAllMinistries(){ return (await getDocs(collection(db(),"ministries"))).docs.map(d=>({id:d.id,...d.data()})); }
+export async function listMinistryMembers(mid:string){ return (await getDocs(col(mid,"members"))).docs.map(d=>({id:d.id,...d.data()})); }
+export async function updateMember(mid:string,uid:string,data:any){ await updateDoc(doc(db(),"ministries",mid,"members",uid),data); }
+export async function getAdminPinHash(uid:string){ try{const u=await getDoc(doc(db(),"users",uid));return u.exists()?(u.data().adminPinHash||null):null;}catch{return null;} }
+export async function setAdminPinHash(uid:string,hash:string){ await setDoc(doc(db(),"users",uid),{adminPinHash:hash},{merge:true}); }
+export async function isSuperAdmin(uid:string){ try{const a=await getDoc(doc(db(),"admins",uid));return a.exists();}catch{return false;} }

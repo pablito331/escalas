@@ -106,6 +106,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             { tab: 'repertorio' as ActiveTab, icon: <Music className="w-4 h-4" />, label: 'Repertório' },
             { tab: 'membros' as ActiveTab, icon: <Users className="w-4 h-4" />, label: 'Membros da Equipe' },
             { tab: 'disponibilidade' as ActiveTab, icon: <Clock className="w-4 h-4" />, label: 'Minha Disponibilidade' },
+            { tab: 'admin' as ActiveTab, icon: <Shield className="w-4 h-4" />, label: 'Admin' },
           ].map(({ tab, icon, label, match }) => {
             const active = match ? match.includes(activeTab) : activeTab === tab;
             return (
@@ -122,12 +123,13 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Mobile bottom nav */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#1E293B]/95 backdrop-blur-lg border-t border-slate-800 px-2 py-1.5 pb-safe">
-        <div className="grid grid-cols-5 gap-1">
+        <div className="grid grid-cols-6 gap-1">
           {[
             { tab: 'home' as ActiveTab, icon: <Home className="w-5 h-5" />, label: 'Início' },
             { tab: 'escalas' as ActiveTab, icon: <Calendar className="w-5 h-5" />, label: 'Escalas', match: ['escalas','escala_detalhe','escala_form'] },
             { tab: 'repertorio' as ActiveTab, icon: <Music className="w-5 h-5" />, label: 'Repertório' },
             { tab: 'disponibilidade' as ActiveTab, icon: <Clock className="w-5 h-5" />, label: 'Datas' },
+            { tab: 'admin' as ActiveTab, icon: <Shield className="w-5 h-5" />, label: 'Admin' },
             { tab: 'perfil' as ActiveTab, icon: <User className="w-5 h-5" />, label: 'Perfil' },
           ].map(({ tab, icon, label, match }) => {
             const active = match ? match.includes(activeTab) : activeTab === tab;

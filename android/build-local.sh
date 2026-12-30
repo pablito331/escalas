@@ -31,7 +31,7 @@ RES="build/res-app.zip"
 for d in build/aar/*/res; do [ -d "$d" ] && { n=$(basename $(dirname $d)); "$BT/aapt2" compile --dir "$d" -o "build/res-$n.zip"; RES="$RES build/res-$n.zip"; }; done
 sed 's|<manifest |<manifest package="br.pablo.escalas" |' app/src/main/AndroidManifest.xml > build/AndroidManifest.xml
 "$BT/aapt2" link -o build/unsigned.apk -I "$JAR" --manifest build/AndroidManifest.xml \
-  --version-code 5 --version-name 1.4 --min-sdk-version 26 --target-sdk-version 34 \
+  --version-code 6 --version-name 1.4.1 --min-sdk-version 26 --target-sdk-version 34 \
   --java build/gen --extra-packages androidx.credentials:androidx.credentials.play.services.auth:com.google.android.libraries.identity.googleid:com.google.android.gms.auth.api:com.google.android.gms.base:com.google.android.gms.common:com.google.android.gms.fido:com.google.android.gms.tasks \
   $RES
 CP="$JAR"; for j in build/aar/*/classes.jar libs/*.jar; do CP="$CP:$j"; done
