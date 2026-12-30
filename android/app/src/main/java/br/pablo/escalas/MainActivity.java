@@ -15,7 +15,7 @@ import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
     private static final String APP_URL = "https://pablito331.github.io/escalas/";
-    private static final String CACHE_PREF = "cache_v12_limpo";
+    private static final String CACHE_PREF = "cache_v13_limpo";
     WebView w;
 
     public class Bridge {
@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
                     + "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center'>"
                     + "<div><h2>Escalas de Louvor</h2><p>Nao deu para carregar. Verifique a internet.</p>"
                     + "<p style='color:#94a3b8;font-size:13px'>Erro " + err.getErrorCode() + ": " + err.getDescription() + "</p>"
-                    + "<p><a style='color:#fbbf24' href='" + APP_URL + "?v=12'>Tentar de novo</a></p></div></body></html>";
+                    + "<p><a style='color:#fbbf24' href='" + APP_URL + "?v=13'>Tentar de novo</a></p></div></body></html>";
                 v.loadDataWithBaseURL(APP_URL, html, "text/html", "utf-8", null);
             }
         });
@@ -111,7 +111,7 @@ public class MainActivity extends Activity {
 
         if (!handleIntent(getIntent())) {
             if (b != null) w.restoreState(b);
-            else w.loadUrl(APP_URL + "?v=12");
+            else w.loadUrl(APP_URL + "?v=13");
         }
     }
 
@@ -126,7 +126,27 @@ public class MainActivity extends Activity {
 
     private void handleAuthDeepLink(Uri uri) {
         String query = uri.getEncodedQuery() == null ? "" : uri.getEncodedQuery();
-        w.loadUrl(APP_URL + "?v=12#auth=" + query);
+        // Guarda a volta do login: se a pagina ainda estiver carregando ou o
+        // usuario voltar manualmente ao app, onResume reaplica o #auth=.
+        getSharedPreferences("escalas", MODE_PRIVATE).edit()
+            .putString("pending_auth", query).apply();
+        w.loadUrl(APP_URL + "?v=13#auth=" + query);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        SharedPreferences prefs = getSharedPreferences("escalas", MODE_PRIVATE);
+        String pending = prefs.getString("pending_auth", null);
+        if (pending != null && !pending.isEmpty() && w != null) {
+            String url = w.getUrl();
+            if (url == null || !url.contains("#auth=")) {
+                prefs.edit().remove("pending_auth").apply();
+                w.loadUrl(APP_URL + "?v=13#auth=" + pending);
+            } else {
+                prefs.edit().remove("pending_auth").apply();
+            }
+        }
     }
 
     @Override

@@ -9,7 +9,7 @@
   .card{max-width:380px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:24px;padding:28px;text-align:center}
   .logo{width:56px;height:56px;border-radius:16px;background:#f59e0b;color:#0f172a;font-weight:900;font-size:24px;display:flex;align-items:center;justify-content:center;margin:0 auto 16px}
   h1{font-size:20px;margin:0 0 8px} p{font-size:14px;color:#94a3b8;line-height:1.5}
-  button{width:100%;padding:14px;border:0;border-radius:16px;background:#fff;color:#0f172a;font-weight:800;font-size:15px;cursor:pointer;margin-top:16px}
+  button{width:100%;padding:18px;font-size:17px;border:0;border-radius:16px;background:#fff;color:#0f172a;font-weight:800;font-size:15px;cursor:pointer;margin-top:16px}
   button:disabled{opacity:.6}
   .erro{background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.4);color:#fda4af;border-radius:12px;padding:10px;font-size:13px;margin-top:14px;display:none;word-break:break-word}
   a{color:#fbbf24;font-size:13px}
@@ -75,21 +75,32 @@ btn.addEventListener('click', entrar);
         idToken: (cred && cred.idToken) || '',
         accessToken: (cred && cred.accessToken) || '',
       });
-      status.textContent = 'Login feito! Voltando para o aplicativo…';
-      btn.style.display = 'none';
-      location.href = 'escalas://auth?' + params.toString();
-      setTimeout(() => {
-        status.innerHTML = 'Se o aplicativo não abrir sozinho, toque para voltar:';
-        btn.style.display = 'block';
-        btn.disabled = false;
-        btn.textContent = 'Abrir o Escalas';
-        btn.onclick = () => { location.href = 'escalas://auth?' + params.toString(); };
-      }, 2500);
+      const q = params.toString();
+      // Samsung Internet/Chrome bloqueiam esquema personalizado (escalas://)
+      // sem toque do usuario. Intent URI com pacote abre o app direto e,
+      // se nao abrir, cai no Escalas web ja logando pelo #auth=.
+      const fallback = 'https://pablito331.github.io/escalas/#auth=' + encodeURIComponent(q);
+      const intentUrl = 'intent://auth?' + q +
+        '#Intent;scheme=escalas;package=br.pablo.escalas;' +
+        'category=android.intent.category.BROWSABLE;' +
+        'S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end';
+      const schemeUrl = 'escalas://auth?' + q;
+      try { localStorage.setItem('escalas_bridge_return', q); } catch (e) {}
+      status.textContent = 'Login feito! Toque no botão para voltar ao aplicativo:';
+      btn.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = 'Voltar ao Escalas';
+      btn.onclick = () => { location.href = intentUrl; };
+      // Tenta sozinho tambem (alguns navegadores permitem), botao fica visivel.
+      setTimeout(() => { location.href = intentUrl; }, 700);
+      setTimeout(() => { btn.textContent = 'Voltar ao Escalas'; }, 3000);
       return;
     }
-    // Sem resultado ainda: primeira visita vinda do app -> segue para o Google.
-    if (state && !sessionStorage.getItem('escalas_bridge_tried')) {
-      sessionStorage.setItem('escalas_bridge_tried', '1');
+    // Sem resultado ainda: visita vinda do app -> segue para o Google.
+    // Ate 3 tentativas automaticas (resultado do redirect as vezes se perde).
+    const tries = parseInt(sessionStorage.getItem('escalas_bridge_tries') || '0', 10);
+    if (state && tries < 3) {
+      sessionStorage.setItem('escalas_bridge_tries', String(tries + 1));
       await entrar();
       return;
     }
