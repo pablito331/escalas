@@ -1,5 +1,6 @@
 import React from 'react';
 import { Calendar, Music, Users, User, Home, Clock, Sparkles, Download, Shield, ShieldAlert, FileSpreadsheet } from 'lucide-react';
+import { ThemeToggle } from './ThemeToggle';
 import { ActiveTab, GoogleUserProfile, MinisterioInfo } from '../types';
 
 interface NavbarProps {
@@ -56,6 +57,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             )}
 
+            <ThemeToggle />
             {/* Role badge com badge de pendentes */}
             <div className="relative">
               <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border ${

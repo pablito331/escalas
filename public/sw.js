@@ -1,4 +1,4 @@
-const CACHE_NAME = 'escalalouvor-v7';
+const CACHE_NAME = 'escalalouvor-v8';
 const APP_SHELL = [
   '/escalas/',
   '/escalas/index.html',

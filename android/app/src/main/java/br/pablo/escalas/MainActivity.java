@@ -3,7 +3,11 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.content.res.Configuration;
+import android.graphics.Color;
 import android.os.Bundle;
+import android.view.View;
+import android.view.Window;
 import android.view.KeyEvent;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -24,7 +28,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static final String APP_URL = "https://pablito331.github.io/escalas/";
-    private static final String CACHE_PREF = "cache_v142_limpo";
+    private static final String CACHE_PREF = "cache_v143_limpo";
     // Web Client ID (OAuth) do projeto Firebase escalalouvor-4161c.
     // Preencher apos registrar o app Android (br.pablo.escalas + SHA-1 da chave)
     // no console: Authentication > Google > Web SDK configuration.
@@ -40,6 +44,9 @@ public class MainActivity extends Activity {
         public void nativeGoogleSignIn() { startNativeGoogleSignIn(); }
         @JavascriptInterface
         public boolean hasNativeGoogleSignIn() { return true; }
+        // Tema da pagina -> barra de status/navegacao do Android acompanham.
+        @JavascriptInterface
+        public void setTheme(final boolean dark) { runOnUiThread(() -> applyBarTheme(dark)); }
     }
 
     private void jsAuthResult(String idToken, String error) {
@@ -94,10 +101,26 @@ public class MainActivity extends Activity {
         });
     }
 
+    void applyBarTheme(boolean dark) {
+        Window win = getWindow();
+        int bar = Color.parseColor(dark ? "#0f172a" : "#1e293b");
+        win.setStatusBarColor(bar);
+        win.setNavigationBarColor(bar);
+        int flags = win.getDecorView().getSystemUiVisibility();
+        // Icones claros nas duas barras (fundo escuro nos dois temas).
+        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        win.getDecorView().setSystemUiVisibility(flags);
+        if (w != null) w.setBackgroundColor(Color.parseColor(dark ? "#0f172a" : "#F8F7F3"));
+    }
+
     @Override
     public void onCreate(Bundle b) {
+        boolean night = (getResources().getConfiguration().uiMode
+            & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         super.onCreate(b);
         w = new WebView(this);
+        applyBarTheme(night);
         setContentView(w);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
@@ -137,7 +160,7 @@ public class MainActivity extends Activity {
                     + "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center'>"
                     + "<div><h2>Escalas de Louvor</h2><p>Nao deu para carregar. Verifique a internet.</p>"
                     + "<p style='color:#94a3b8;font-size:13px'>Erro " + err.getErrorCode() + ": " + err.getDescription() + "</p>"
-                    + "<p><a style='color:#fbbf24' href='" + APP_URL + "?v=142'>Tentar de novo</a></p></div></body></html>";
+                    + "<p><a style='color:#fbbf24' href='" + APP_URL + "?v=143'>Tentar de novo</a></p></div></body></html>";
                 v.loadDataWithBaseURL(APP_URL, html, "text/html", "utf-8", null);
             }
         });
@@ -166,7 +189,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (b != null) w.restoreState(b); else w.loadUrl(APP_URL + "?v=142");
+        if (b != null) w.restoreState(b); else w.loadUrl(APP_URL + "?v=143");
     }
 
 

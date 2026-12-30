@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sparkles, Music } from 'lucide-react';
+import { ThemeToggle } from './ThemeToggle';
 
 interface LoginViewProps {
   isLoading: boolean;
@@ -12,6 +13,7 @@ interface LoginViewProps {
 export const LoginView: React.FC<LoginViewProps> = ({ isLoading, errorMessage, diag, version, onGoogleLogin }) => {
   return (
     <div className="min-h-screen bg-[#0f172a] flex flex-col items-center justify-center px-4">
+      <div className="absolute top-4 right-4 z-10"><ThemeToggle /></div>
       {/* Background decoration */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-40 -right-40 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl" />
