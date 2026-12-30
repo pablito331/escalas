@@ -12,5 +12,7 @@ Regras em `firestore.rules`: so membro aprovado ve o ministerio; lider aprova me
 1. Firebase Console > projeto do Escalas > Firestore Database > Criar banco (modo producao, regiao southamerica-east1 se houver).
 2. Firestore > Regras: colar `firestore.rules` e publicar.
 3. Authentication > Sign-in method: Google ativado (ja usado pelo app).
-4. No ambiente de publicacao: `VITE_USE_FIRESTORE=true` (config VITE_FIREBASE_* ja existe).
+4. Configuracao web publica do projeto `escalalouvor-4161c` ja vem como padrao no codigo; variaveis `VITE_FIREBASE_*` substituem se presentes. Firestore ligado por padrao (`VITE_USE_FIRESTORE=false` desliga).
 Planilha Google continua como reserva ate confirmar.
+
+Authentication > Settings > Authorized domains: conferir `pablito331.github.io` (e o dominio do Escalas) para o login Google funcionar no GitHub Pages.

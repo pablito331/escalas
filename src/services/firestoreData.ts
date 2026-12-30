@@ -1,10 +1,10 @@
 // Camada Firestore do Escalas (escolhido em vez de Supabase: mesmo login Google/Firebase).
 // Colecoes por ministerio: ministries/{id}/members|schedules|scheduleMembers|songs|scheduleSongs|availability
-// Planilha Google continua como reserva enquanto VITE_USE_FIRESTORE nao estiver ligado.
+// Firestore ligado por padrao; VITE_USE_FIRESTORE=false volta para a planilha Google (reserva).
 import { getApp } from "firebase/app";
 import { getFirestore, collection, doc, getDocs, setDoc, addDoc, query, where, serverTimestamp } from "firebase/firestore";
 
-export const useFirestore = import.meta.env.VITE_USE_FIRESTORE === "true";
+export const useFirestore = import.meta.env.VITE_USE_FIRESTORE !== "false";
 const db = () => getFirestore(getApp());
 export const normalizeKey = (t = "", a = "") =>
   `${t}|${a}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();

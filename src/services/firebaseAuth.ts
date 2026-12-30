@@ -1,13 +1,15 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
 
+// Configuracao web publica do Firebase (identificadores publicos, nao segredos).
+// Variaveis de ambiente, quando presentes, substituem estes padroes.
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyDW2oRCtM8p26n-LlOYoeIgzE7ngUcMT50',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'escalalouvor-4161c.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'escalalouvor-4161c',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'escalalouvor-4161c.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '381055501836',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:381055501836:web:399f8ce634e8fb8e325029',
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
