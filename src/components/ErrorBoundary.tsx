@@ -33,8 +33,13 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
             <h2 className="text-xl font-extrabold text-slate-900">Ops! Algo deu errado</h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Encontramos um imprevisto ao carregar este elemento. Você pode tentar recarregar a página para continuar.
+              Encontramos um imprevisto ao carregar. Recarregue para continuar; se repetir, limpe o cache abaixo.
             </p>
+            {this.state.error && (
+              <p className="text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 break-words">
+                Diagnóstico: {String(this.state.error?.code || '')} {String(this.state.error?.message || this.state.error)}
+              </p>
+            )}
             <button
               onClick={() => {
                 this.setState({ hasError: false, error: null });
@@ -43,6 +48,24 @@ export class ErrorBoundary extends Component<Props, State> {
               className="px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow-sm transition-all"
             >
               Recarregar Aplicação
+            </button>
+            <button
+              onClick={async () => {
+                try {
+                  if ('serviceWorker' in navigator) {
+                    const regs = await navigator.serviceWorker.getRegistrations();
+                    await Promise.all(regs.map((r) => r.unregister()));
+                  }
+                  if ('caches' in window) {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.map((k) => caches.delete(k)));
+                  }
+                } catch {}
+                window.location.href = window.location.pathname + '?v=' + Date.now();
+              }}
+              className="px-6 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs transition-all"
+            >
+              Limpar cache e recarregar
             </button>
           </div>
         </div>

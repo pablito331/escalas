@@ -14,7 +14,7 @@ import {
   createDefaultSpreadsheet, fetchSpreadsheetData, writeFullAppDataToSheet,
 } from './services/googleSheets';
 import {
-  googleSignInWithFirebase, consumeRedirectResult, watchAuthUser, logout as firebaseLogout,
+  googleSignInWithFirebase, consumeRedirectResult, completeBridgeLogin, watchAuthUser, logout as firebaseLogout, APP_VERSION,
 } from './services/firebaseAuth';
 import {
   registrarUsuario, buscarPermissaoUsuario, carregarMinisterioInfo,
@@ -89,6 +89,7 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [uid, setUid] = useState<string | null>(() => localStorage.getItem('escalas_uid'));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [diag, setDiag] = useState<string>('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isVerificando, setIsVerificando] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -199,7 +200,8 @@ export default function App() {
       } catch (e) { console.warn('load firestore', e); }
       setSession({ stage: 'app', role: found.member.role === 'leader' ? 'lider' : 'membro', ministerio: info });
     } catch (e: any) {
-      setErrorMessage('Não foi possível carregar seu ministério. Verifique a internet e tente de novo.');
+      setDiag(`ministério: ${e?.code || ''} ${e?.message || e}`);
+      setErrorMessage('Não foi possível carregar seu ministério. Verifique a internet e tente de novo.' + (e?.code === 'permission-denied' ? ' (permissão negada no banco — regras do Firestore)' : ''));
       setSession({ stage: 'onboarding' });
     }
   }, []);
@@ -277,9 +279,32 @@ export default function App() {
   // Ao montar: restaura sessão do cache ou resolve via planilha
   useEffect(() => {
     let alive = true;
-    const timeout = setTimeout(() => { if (alive) setSession(prev => prev.stage === 'loading' ? { stage: 'login' } : prev); }, 8000);
+    const timeout = setTimeout(() => { if (alive) setSession(prev => { if (prev.stage === 'loading') { setErrorMessage('Demorou para confirmar o login. Toque em Continuar com Google.'); return { stage: 'login' }; } return prev; }); }, 12000);
     (async () => {
-      const redir = await consumeRedirectResult().catch(() => null);
+      // Volta do login no navegador (APK): #auth=state=..&idToken=..&accessToken=..
+      if (location.hash.startsWith('#auth=')) {
+        try {
+          const q = new URLSearchParams(location.hash.slice(6));
+          history.replaceState(null, '', location.pathname + location.search);
+          const expected = localStorage.getItem('escalas_auth_state');
+          if (expected && q.get('state') !== expected) throw new Error('estado de login não confere');
+          localStorage.removeItem('escalas_auth_state');
+          const done = await completeBridgeLogin(q.get('idToken') || '', q.get('accessToken') || '');
+          if (!alive) return;
+          setUser(done.user); setUid(done.user.uid);
+          localStorage.setItem('escalas_uid', done.user.uid);
+          localStorage.setItem(STORAGE_KEYS.USER_PROFILE, JSON.stringify(done.user));
+          if (done.accessToken) { setAccessToken(done.accessToken); localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, done.accessToken); }
+          await resolverFirestore(done.user, done.user.uid);
+          return;
+        } catch (e: any) {
+          setDiag(`login: ${e?.code || ''} ${e?.message || e}`);
+          setErrorMessage('O login voltou, mas não concluiu. Toque em Continuar com Google para tentar de novo.');
+          setSession({ stage: 'login' });
+          return;
+        }
+      }
+      const redir = await consumeRedirectResult().catch((e:any) => { setDiag(`redirect: ${e?.code||''} ${e?.message||e}`); return null; });
       if (redir?.user && alive) {
         setUser(redir.user); setUid(redir.user.uid);
         localStorage.setItem('escalas_uid', redir.user.uid);
@@ -758,14 +783,15 @@ export default function App() {
           <div className="w-12 h-12 rounded-xl bg-amber-500 flex items-center justify-center animate-pulse">
             <span className="text-slate-950 font-black text-lg">E</span>
           </div>
-          <p className="text-slate-400 text-sm">Carregando...</p>
+          <p className="text-slate-400 text-sm">Carregando o Escalas…</p>
+          {diag && <p className="text-rose-300 text-xs max-w-xs text-center">{diag}</p>}
         </div>
       </div>
     );
   }
 
-  if (session.stage === 'login') {
-    return <LoginView isLoading={isLoading} errorMessage={errorMessage} onGoogleLogin={handleGoogleLogin} />;
+  if (session.stage === 'login' || (session.stage !== 'app' && !user)) {
+    return <LoginView isLoading={isLoading} errorMessage={errorMessage} diag={diag} version={APP_VERSION} onGoogleLogin={handleGoogleLogin} />;
   }
 
   if (session.stage === 'onboarding' && user) {

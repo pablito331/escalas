@@ -18,7 +18,7 @@ window.addEventListener('error', (event) => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker
-      .register('/escalas/sw.js', { scope: '/escalas/' })
+      .register('/escalas/sw.js', { scope: '/escalas/', updateViaCache: 'none' })
       .then((reg) => {
         // Quando há nova versão disponível, ativa imediatamente
         reg.addEventListener('updatefound', () => {
@@ -33,9 +33,14 @@ if ('serviceWorker' in navigator) {
         });
       })
       .catch((err) => console.warn('SW registration failed:', err));
+    let recarregou = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!recarregou) { recarregou = true; window.location.reload(); }
+    });
   });
 }
 
+(window as any).__escalasOk = true; clearTimeout((window as any).__escalasBoot);
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>

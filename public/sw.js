@@ -1,4 +1,4 @@
-const CACHE_NAME = 'escalalouvor-v3';
+const CACHE_NAME = 'escalalouvor-v4';
 const APP_SHELL = [
   '/escalas/',
   '/escalas/index.html',
@@ -36,6 +36,20 @@ self.addEventListener('fetch', (event) => {
     url.hostname.includes('firebase') ||
     event.request.method !== 'GET'
   ) {
+    return;
+  }
+
+  // Navegacao/HTML: rede primeiro (nunca servir bundle velho preso no cache)
+  if (event.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/escalas/') {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put('/escalas/', copy));
+          return res;
+        })
+        .catch(() => caches.match('/escalas/'))
+    );
     return;
   }
 

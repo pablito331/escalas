@@ -52,20 +52,40 @@ export const listScheduleSongs = async (mid: string, scheduleId: string) =>
 
 // ── Ministerio do usuario (login -> onboarding/app, sem planilha) ──
 import { getDoc, updateDoc } from "firebase/firestore";
+export let lastFirestoreDiag = '';
 export async function getUserMinistry(uid: string) {
   let mid: string | null = null;
-  try { const u = await getDoc(doc(db(), "users", uid)); if (u.exists()) mid = u.data().ministryId || null; } catch {}
+  const erros: string[] = [];
+  try { const u = await getDoc(doc(db(), "users", uid)); if (u.exists()) mid = u.data().ministryId || null; }
+  catch (e: any) { erros.push(`users: ${e?.code || e}`); }
   if (!mid) mid = localStorage.getItem("escalas_ministry_id");
   if (!mid) {
-    const own = await getDocs(query(collection(db(), "ministries"), where("ownerUid", "==", uid)));
-    if (!own.empty) mid = own.docs[0].id;
+    try {
+      const own = await getDocs(query(collection(db(), "ministries"), where("ownerUid", "==", uid)));
+      if (!own.empty) mid = own.docs[0].id;
+    } catch (e: any) { erros.push(`ministries(ownerUid): ${e?.code || e}`); }
   }
-  if (!mid) return null;
-  const [min, mem] = await Promise.all([
-    getDoc(doc(db(), "ministries", mid)),
-    getDoc(doc(db(), "ministries", mid, "members", uid)),
-  ]);
-  if (!min.exists()) return null;
+  lastFirestoreDiag = erros.join(' | ');
+  if (!mid) {
+    // Sem ministerio encontrado: se foi permissao, avisa (regras antigas no console);
+    // senao e usuario novo -> onboarding normal.
+    if (erros.some((e) => e.includes('permission-denied'))) {
+      const err: any = new Error('Sem permissão para ler o ministério no banco. Publique as regras novas do Firestore (firestore.rules do repositório).');
+      err.code = 'permission-denied'; throw err;
+    }
+    return null;
+  }
+  let min: any, mem: any;
+  try {
+    [min, mem] = await Promise.all([
+      getDoc(doc(db(), "ministries", mid)),
+      getDoc(doc(db(), "ministries", mid, "members", uid)),
+    ]);
+  } catch (e: any) {
+    lastFirestoreDiag = `ministerio/membro: ${e?.code || e}`;
+    throw e;
+  }
+  if (!min.exists()) { localStorage.removeItem("escalas_ministry_id"); return null; }
   return { ministryId: mid, ministry: min.data(), member: mem.exists() ? mem.data() : null };
 }
 export async function createMinistryFirestore(user: any, nome: string, codigo: string) {

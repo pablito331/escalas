@@ -4,10 +4,12 @@ import { Sparkles, Music } from 'lucide-react';
 interface LoginViewProps {
   isLoading: boolean;
   errorMessage?: string | null;
+  diag?: string;
+  version?: string;
   onGoogleLogin: () => void;
 }
 
-export const LoginView: React.FC<LoginViewProps> = ({ isLoading, errorMessage, onGoogleLogin }) => {
+export const LoginView: React.FC<LoginViewProps> = ({ isLoading, errorMessage, diag, version, onGoogleLogin }) => {
   return (
     <div className="min-h-screen bg-[#0f172a] flex flex-col items-center justify-center px-4">
       {/* Background decoration */}
@@ -93,8 +95,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ isLoading, errorMessage, o
         </div>
 
         <p className="text-center text-xs text-slate-600">
-          Escalas de Louvor • Gestão de Escalas e Ministérios
+          Escalas de Louvor{version ? ` v${version}` : ''} • Gestão de Escalas e Ministérios
         </p>
+        <p className="text-center text-xs text-slate-500">
+          <a className="underline" href="/escalas/privacidade.html">Privacidade</a>
+          {' · '}
+          <a className="underline" href="/escalas/termos.html">Termos de Uso</a>
+        </p>
+        {diag && <p className="text-center text-[11px] text-rose-300/80 break-words">Diagnóstico: {diag}</p>}
       </div>
     </div>
   );

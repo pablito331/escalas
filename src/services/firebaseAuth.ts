@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
+import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
 
 // Configuracao web publica do Firebase (identificadores publicos, nao segredos).
 // Variaveis de ambiente, quando presentes, substituem estes padroes.
@@ -57,10 +57,17 @@ export async function googleSignInWithFirebase(): Promise<{
   user: { name: string; email: string; picture?: string; uid: string };
   accessToken: string;
 }> {
-  // No APK/WebView popup abre janela branca: usar redirect na mesma janela.
+  // No APK/WebView o redirect do Firebase trava na pagina branca do handler
+  // (authDomain em outra origem + armazenamento particionado). Login vai para
+  // o navegador do aparelho (auth-bridge.html) e volta por deep link do app.
   if (isWebView()) {
-    sessionStorage.setItem('escalas_login_redirect', '1');
-    await signInWithRedirect(auth, provider);
+    const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem('escalas_auth_state', state);
+    const bridge = new URL('auth-bridge.html', location.href);
+    bridge.searchParams.set('state', state);
+    const android = (window as any).AndroidEscalas;
+    if (android?.openAuth) android.openAuth(bridge.toString());
+    else location.href = bridge.toString();
     throw new Error('REDIRECTING');
   }
   try {
@@ -115,3 +122,12 @@ export async function logout(): Promise<void> {
   await auth.signOut();
   cachedAccessToken = null;
 }
+
+// Conclui login vindo do navegador (auth-bridge -> deep link -> #auth=...).
+export async function completeBridgeLogin(idToken: string, accessToken: string) {
+  const cred = GoogleAuthProvider.credential(idToken || null, accessToken || null);
+  const result = await signInWithCredential(auth, cred);
+  cachedAccessToken = accessToken || null;
+  return { user: profileOf(result.user), accessToken: accessToken || '' };
+}
+export const APP_VERSION = '1.2';
