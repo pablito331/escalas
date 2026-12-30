@@ -77,6 +77,11 @@ export async function googleSignInWithFirebase(): Promise<{
       const result = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
       cachedAccessToken = null;
       return { user: profileOf(result.user), accessToken: '' };
+    } catch (e: any) {
+      // Reserva: se o login nativo falhar (nao cancelamento), tenta o fluxo web
+      // em vez de travar/fechar. Cancelamento do usuario so mostra a mensagem.
+      if (/cancel/i.test(String(e?.message || e))) throw e;
+      console.warn('Login nativo falhou, tentando web:', e);
     } finally { (window as any).__escalasNativePending = false; }
   }
   try {
@@ -139,4 +144,4 @@ export async function completeBridgeLogin(idToken: string, accessToken: string) 
   cachedAccessToken = accessToken || null;
   return { user: profileOf(result.user), accessToken: accessToken || '' };
 }
-export const APP_VERSION = '1.4';
+export const APP_VERSION = '1.4.2';

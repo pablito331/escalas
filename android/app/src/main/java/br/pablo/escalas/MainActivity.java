@@ -24,7 +24,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static final String APP_URL = "https://pablito331.github.io/escalas/";
-    private static final String CACHE_PREF = "cache_v14_limpo";
+    private static final String CACHE_PREF = "cache_v142_limpo";
     // Web Client ID (OAuth) do projeto Firebase escalalouvor-4161c.
     // Preencher apos registrar o app Android (br.pablo.escalas + SHA-1 da chave)
     // no console: Authentication > Google > Web SDK configuration.
@@ -84,13 +84,13 @@ public class MainActivity extends Activity {
                                 } else {
                                     jsAuthResult(null, "Credencial inesperada: " + response.getCredential().getType());
                                 }
-                            } catch (Exception e) { jsAuthResult(null, String.valueOf(e)); }
+                            } catch (Throwable e) { jsAuthResult(null, "Login nativo indisponivel: " + e); }
                         }
                         @Override public void onError(GetCredentialException e) {
                             jsAuthResult(null, e.getType() + ": " + e.getMessage());
                         }
                     });
-            } catch (Exception e) { jsAuthResult(null, String.valueOf(e)); }
+            } catch (Throwable e) { jsAuthResult(null, "Login nativo indisponivel: " + e); }
         });
     }
 
@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
                     + "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center'>"
                     + "<div><h2>Escalas de Louvor</h2><p>Nao deu para carregar. Verifique a internet.</p>"
                     + "<p style='color:#94a3b8;font-size:13px'>Erro " + err.getErrorCode() + ": " + err.getDescription() + "</p>"
-                    + "<p><a style='color:#fbbf24' href='" + APP_URL + "?v=14'>Tentar de novo</a></p></div></body></html>";
+                    + "<p><a style='color:#fbbf24' href='" + APP_URL + "?v=142'>Tentar de novo</a></p></div></body></html>";
                 v.loadDataWithBaseURL(APP_URL, html, "text/html", "utf-8", null);
             }
         });
@@ -166,7 +166,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (b != null) w.restoreState(b); else w.loadUrl(APP_URL + "?v=14");
+        if (b != null) w.restoreState(b); else w.loadUrl(APP_URL + "?v=142");
     }
 
 

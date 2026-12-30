@@ -1,0 +1,8 @@
+local.properties
+.gradle/
+app/build/
+build/
+libs2/
+escalas.apk
+escalas.apk.idsig
+*.keystore
