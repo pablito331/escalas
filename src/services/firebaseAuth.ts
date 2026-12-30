@@ -57,18 +57,27 @@ export async function googleSignInWithFirebase(): Promise<{
   user: { name: string; email: string; picture?: string; uid: string };
   accessToken: string;
 }> {
-  // No APK/WebView o redirect do Firebase trava na pagina branca do handler
-  // (authDomain em outra origem + armazenamento particionado). Login vai para
-  // o navegador do aparelho (auth-bridge.html) e volta por deep link do app.
-  if (isWebView()) {
-    const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    localStorage.setItem('escalas_auth_state', state);
-    const bridge = new URL('auth-bridge.html', location.href);
-    bridge.searchParams.set('state', state);
-    const android = (window as any).AndroidEscalas;
-    if (android?.openAuth) android.openAuth(bridge.toString());
-    else location.href = bridge.toString();
-    throw new Error('REDIRECTING');
+  // No APK: login Google NATIVO (Credential Manager no Android). O app devolve
+  // o ID token por window.__escalasNativeAuth; aqui conclui no Firebase.
+  // Sem navegador, sem deep link, sem loop. Uma tentativa por vez.
+  const android = (window as any).AndroidEscalas;
+  if (android?.nativeGoogleSignIn) {
+    if ((window as any).__escalasNativePending) throw new Error('Login já em andamento.');
+    (window as any).__escalasNativePending = true;
+    try {
+      const idToken: string = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('O login demorou demais. Toque de novo.')), 120000);
+        (window as any).__escalasNativeAuth = (r: any) => {
+          clearTimeout(timer);
+          if (r?.idToken) resolve(r.idToken);
+          else reject(new Error(r?.error || 'Login cancelado.'));
+        };
+        android.nativeGoogleSignIn();
+      });
+      const result = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+      cachedAccessToken = null;
+      return { user: profileOf(result.user), accessToken: '' };
+    } finally { (window as any).__escalasNativePending = false; }
   }
   try {
     isSigningIn = true;
@@ -123,11 +132,11 @@ export async function logout(): Promise<void> {
   cachedAccessToken = null;
 }
 
-// Conclui login vindo do navegador (auth-bridge -> deep link -> #auth=...).
+// Legado: conclui login de link antigo #auth= (ponte removida na v1.4).
 export async function completeBridgeLogin(idToken: string, accessToken: string) {
   const cred = GoogleAuthProvider.credential(idToken || null, accessToken || null);
   const result = await signInWithCredential(auth, cred);
   cachedAccessToken = accessToken || null;
   return { user: profileOf(result.user), accessToken: accessToken || '' };
 }
-export const APP_VERSION = '1.3';
+export const APP_VERSION = '1.4';

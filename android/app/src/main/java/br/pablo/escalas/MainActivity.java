@@ -12,27 +12,86 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialException;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static final String APP_URL = "https://pablito331.github.io/escalas/";
-    private static final String CACHE_PREF = "cache_v13_limpo";
+    private static final String CACHE_PREF = "cache_v14_limpo";
+    // Web Client ID (OAuth) do projeto Firebase escalalouvor-4161c.
+    // Preencher apos registrar o app Android (br.pablo.escalas + SHA-1 da chave)
+    // no console: Authentication > Google > Web SDK configuration.
+    static final String WEB_CLIENT_ID = "";
+    private boolean signInInFlight = false;
     WebView w;
 
     public class Bridge {
-        // Login Google fora do WebView (redirect do Firebase trava em tela branca
-        // dentro do WebView): abre a pagina-ponte no navegador do aparelho.
+        // Login Google NATIVO (Credential Manager): seletor de conta do Android,
+        // sem navegador, sem deep link, sem loop. Devolve o ID token para a
+        // pagina concluir com signInWithCredential no Firebase.
         @JavascriptInterface
-        public void openAuth(final String url) {
-            runOnUiThread(() -> {
-                try {
-                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                    i.addCategory(Intent.CATEGORY_BROWSABLE);
-                    startActivity(i);
-                } catch (Exception e) {
-                    w.loadUrl(url);
-                }
-            });
-        }
+        public void nativeGoogleSignIn() { startNativeGoogleSignIn(); }
+        @JavascriptInterface
+        public boolean hasNativeGoogleSignIn() { return true; }
+    }
+
+    private void jsAuthResult(String idToken, String error) {
+        runOnUiThread(() -> {
+            signInInFlight = false;
+            try {
+                JSONObject o = new JSONObject();
+                if (idToken != null) o.put("idToken", idToken);
+                if (error != null) o.put("error", error);
+                w.evaluateJavascript("window.__escalasNativeAuth && window.__escalasNativeAuth(" + o.toString() + ")", null);
+            } catch (Exception ignored) {}
+        });
+    }
+
+    private void startNativeGoogleSignIn() {
+        runOnUiThread(() -> {
+            if (signInInFlight) return; // guarda anti-loop/anti-duplo toque
+            if (WEB_CLIENT_ID.isEmpty()) {
+                jsAuthResult(null, "Falta registrar o app Android no Firebase (Web Client ID vazio).");
+                return;
+            }
+            signInInFlight = true;
+            try {
+                GetGoogleIdOption option = new GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setAutoSelectEnabled(false)
+                    .setServerClientId(WEB_CLIENT_ID)
+                    .build();
+                GetCredentialRequest request = new GetCredentialRequest.Builder()
+                    .addCredentialOption(option).build();
+                CredentialManager.create(this).getCredentialAsync(this, request, null,
+                    Runnable::run,
+                    new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                        @Override public void onResult(GetCredentialResponse response) {
+                            try {
+                                if (response.getCredential() instanceof CustomCredential
+                                    && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                                        .equals(response.getCredential().getType())) {
+                                    GoogleIdTokenCredential cred = GoogleIdTokenCredential
+                                        .createFrom(response.getCredential().getData());
+                                    jsAuthResult(cred.getIdToken(), null);
+                                } else {
+                                    jsAuthResult(null, "Credencial inesperada: " + response.getCredential().getType());
+                                }
+                            } catch (Exception e) { jsAuthResult(null, String.valueOf(e)); }
+                        }
+                        @Override public void onError(GetCredentialException e) {
+                            jsAuthResult(null, e.getType() + ": " + e.getMessage());
+                        }
+                    });
+            } catch (Exception e) { jsAuthResult(null, String.valueOf(e)); }
+        });
     }
 
     @Override
@@ -61,9 +120,8 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
-                if (u.startsWith("escalas://auth")) { handleAuthDeepLink(r.getUrl()); return true; }
                 if (u.contains("pablito331.github.io/escalas")) return false;
-                // Google/Firebase: navegador do aparelho, nunca dentro do WebView.
+                // Links externos abrem no navegador; login Google e nativo.
                 try {
                     Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(u));
                     i.addCategory(Intent.CATEGORY_BROWSABLE);
@@ -79,7 +137,7 @@ public class MainActivity extends Activity {
                     + "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center'>"
                     + "<div><h2>Escalas de Louvor</h2><p>Nao deu para carregar. Verifique a internet.</p>"
                     + "<p style='color:#94a3b8;font-size:13px'>Erro " + err.getErrorCode() + ": " + err.getDescription() + "</p>"
-                    + "<p><a style='color:#fbbf24' href='" + APP_URL + "?v=13'>Tentar de novo</a></p></div></body></html>";
+                    + "<p><a style='color:#fbbf24' href='" + APP_URL + "?v=14'>Tentar de novo</a></p></div></body></html>";
                 v.loadDataWithBaseURL(APP_URL, html, "text/html", "utf-8", null);
             }
         });
@@ -93,7 +151,6 @@ public class MainActivity extends Activity {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView cv, WebResourceRequest r) {
                         String url = r.getUrl().toString();
-                        if (url.startsWith("escalas://auth")) { handleAuthDeepLink(r.getUrl()); return true; }
                         try {
                             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
                             i.addCategory(Intent.CATEGORY_BROWSABLE);
@@ -109,52 +166,9 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (!handleIntent(getIntent())) {
-            if (b != null) w.restoreState(b);
-            else w.loadUrl(APP_URL + "?v=13");
-        }
+        if (b != null) w.restoreState(b); else w.loadUrl(APP_URL + "?v=14");
     }
 
-    private boolean handleIntent(Intent intent) {
-        if (intent != null && intent.getData() != null
-                && "escalas".equals(intent.getData().getScheme())) {
-            handleAuthDeepLink(intent.getData());
-            return true;
-        }
-        return false;
-    }
-
-    private void handleAuthDeepLink(Uri uri) {
-        String query = uri.getEncodedQuery() == null ? "" : uri.getEncodedQuery();
-        // Guarda a volta do login: se a pagina ainda estiver carregando ou o
-        // usuario voltar manualmente ao app, onResume reaplica o #auth=.
-        getSharedPreferences("escalas", MODE_PRIVATE).edit()
-            .putString("pending_auth", query).apply();
-        w.loadUrl(APP_URL + "?v=13#auth=" + query);
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        SharedPreferences prefs = getSharedPreferences("escalas", MODE_PRIVATE);
-        String pending = prefs.getString("pending_auth", null);
-        if (pending != null && !pending.isEmpty() && w != null) {
-            String url = w.getUrl();
-            if (url == null || !url.contains("#auth=")) {
-                prefs.edit().remove("pending_auth").apply();
-                w.loadUrl(APP_URL + "?v=13#auth=" + pending);
-            } else {
-                prefs.edit().remove("pending_auth").apply();
-            }
-        }
-    }
-
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        handleIntent(intent);
-    }
 
     @Override
     public void onSaveInstanceState(Bundle b) {
