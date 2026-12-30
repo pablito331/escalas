@@ -160,7 +160,7 @@ public class MainActivity extends Activity {
                     + "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center'>"
                     + "<div><h2>Escalas de Louvor</h2><p>Nao deu para carregar. Verifique a internet.</p>"
                     + "<p style='color:#94a3b8;font-size:13px'>Erro " + err.getErrorCode() + ": " + err.getDescription() + "</p>"
-                    + "<p><a style='color:#fbbf24' href='" + APP_URL + "?v=143'>Tentar de novo</a></p></div></body></html>";
+                    + "<p><a style='color:#fbbf24' href='" + APP_URL + "?v=153'>Tentar de novo</a></p></div></body></html>";
                 v.loadDataWithBaseURL(APP_URL, html, "text/html", "utf-8", null);
             }
         });
@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (b != null) w.restoreState(b); else w.loadUrl(APP_URL + "?v=143");
+        if (b != null) w.restoreState(b); else w.loadUrl(APP_URL + "?v=153");
     }
 
 

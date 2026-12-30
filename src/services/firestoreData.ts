@@ -31,7 +31,7 @@ export async function receivePlaylist(mid: string, payload: any) {
   const existentes = await getDocs(query(col(mid, "schedules"),
     where("data", "==", payload.data), where("titulo", "==", payload.titulo)));
   const escalaRef = existentes.empty
-    ? await addDoc(col(mid, "schedules"), { titulo: payload.titulo, data: payload.data, hora: payload.hora || null, criadoEm: serverTimestamp() })
+    ? await addDoc(col(mid, "schedules"), { titulo: payload.titulo, data: payload.data, hora: payload.hora || null, status: "rascunho", origem: "musicas-e-pads", criadoEm: serverTimestamp() })
     : existentes.docs[0].ref;
   const resultado = [];
   for (const item of payload.musicas || []) {
@@ -114,11 +114,20 @@ export async function joinMinistryByCode(user: any, codigo: string) {
   try { await setDoc(doc(db(), "users", user.uid), { ministryId: min.id, email: user.email, nome: user.name }); } catch {}
   return { ministryId: min.id, ministry: min.data(), member: existing.exists() ? existing.data() : { status: "pending", role: "member" } };
 }
+export let lastLoadDiag = '';
 export async function loadMinistryAppData(mid: string) {
-  const [members, schedules, songs, scheduleSongs, availability] = await Promise.all(
-    ["members","schedules","songs","scheduleSongs","availability"].map(async (c) =>
-      (await getDocs(col(mid, c))).docs.map((d) => ({ id: d.id, ...d.data() }))));
-  return { members, schedules, songs, scheduleSongs, availability };
+  // Uma colecao falhar nao derruba as outras; erro fica visivel no diagnostico.
+  const nomes = ["members","schedules","songs","scheduleSongs","availability"];
+  const res = await Promise.allSettled(nomes.map(async (c) =>
+    (await getDocs(col(mid, c))).docs.map((d) => ({ id: d.id, ...d.data() }))));
+  const out:any = {}; const erros:string[] = [];
+  res.forEach((x,i)=>{ if(x.status==='fulfilled') out[nomes[i]]=x.value; else { out[nomes[i]]=[]; erros.push(`${nomes[i]}: ${(x.reason as any)?.code||x.reason}`); } });
+  lastLoadDiag = erros.join(' | ');
+  if (erros.length === nomes.length) throw new Error(lastLoadDiag);
+  return out;
+}
+export async function publishSchedule(mid:string, scheduleId:string){
+  await updateDoc(doc(db(),"ministries",mid,"schedules",scheduleId), { status:"publicada", publicadoEm: serverTimestamp() });
 }
 
 // ── Admin geral (PIN) + admin do lider ──
