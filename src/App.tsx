@@ -207,6 +207,33 @@ export default function App() {
     }
   }, []);
 
+  // Recarrega do Firestore ao abrir/voltar ao app: playlist enviada pelo
+  // Musicas e Pads aparece sem precisar sair e logar de novo.
+  const recarregarFirestore = useCallback(async () => {
+    const sid = localStorage.getItem(STORAGE_KEYS.SPREADSHEET_ID) || '';
+    const mid = sid.startsWith('fs:') ? sid.slice(3) : localStorage.getItem('escalas_ministry_id');
+    if (!mid || !navigator.onLine) return;
+    try {
+      const d: any = await loadMinistryAppData(mid);
+      setAppData(prev => ({
+        ...prev,
+        membros: d.members.filter((m:any)=>m.status==='approved').map((m:any)=>({id:m.id,nome:m.nome||'',email:m.email||'',telefone:m.telefone||'',funcoes:m.funcoes||[m.role==='leader'?'Líder':'Vocal'],ministerio:prev.membros[0]?.ministerio||'',ativo:true})),
+        repertorio: d.songs.map((m:any)=>({id:m.id,musica:m.titulo||m.musica||'',artista_original:m.artista||'',tom:m.tom||'',link_cifra:'',link_audio:'',link_video:'',tags:m.tags||[]})),
+        escalas: d.schedules.map((e:any)=>({id:e.id,data:e.data||'',horario:e.hora||e.horario||'',tipo_culto:e.titulo||'Culto',status:'publicada',observacoes:''})),
+        repertorioEscala: d.scheduleSongs.map((r:any)=>({id:r.id,escala_id:r.scheduleId,musica_id:r.songId,ordem:r.ordem,tom_definido:r.tomDefinido||''})),
+      }));
+    } catch (e) { console.warn('recarregar firestore', e); }
+  }, []);
+  useEffect(() => {
+    if (session.stage !== 'app') return;
+    recarregarFirestore();
+    const onVis = () => { if (document.visibilityState === 'visible') recarregarFirestore(); };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', recarregarFirestore);
+    const t = setInterval(recarregarFirestore, 30000);
+    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('focus', recarregarFirestore); clearInterval(t); };
+  }, [session.stage, recarregarFirestore]);
+
   const resolverSessao = useCallback(async (
     u: GoogleUserProfile,
     token: string,

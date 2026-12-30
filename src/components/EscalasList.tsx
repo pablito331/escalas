@@ -17,7 +17,7 @@ export const EscalasList: React.FC<EscalasListProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'todas' | StatusEscala>('todas');
-  const [timePeriod, setTimePeriod] = useState<'proximas' | 'passadas' | 'todas'>('proximas');
+  const [timePeriod, setTimePeriod] = useState<'proximas' | 'passadas' | 'todas'>('todas');
 
   const todayStr = new Date().toISOString().split('T')[0];
 

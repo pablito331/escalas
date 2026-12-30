@@ -84,7 +84,7 @@ for d in build/aar/*/res; do
   if [ -d "$d" ] && [ -n "$(ls -A "$d")" ]; then n=$(basename "$(dirname "$d")"); "$BT/aapt2" compile --dir "$d" -o "build/res-$n.zip"; RES="$RES build/res-$n.zip"; fi
 done
 "$BT/aapt2" link -o build/unsigned.apk -I "$JAR" --manifest build/AndroidManifest.xml \
-  --version-code 8 --version-name 1.4.3 --min-sdk-version 26 --target-sdk-version 34 \
+  --version-code 9 --version-name 1.4.4 --min-sdk-version 26 --target-sdk-version 34 \
   --java build/gen --extra-packages "$(cat build/extra-packages.txt)" $RES
 CP="$JAR"; for j in build/aar/*/classes.jar libs2/*.jar; do CP="$CP:$j"; done
 javac -encoding UTF-8 -source 17 -target 17 -cp "$CP" -d build/classes $(find app/src/main/java build/gen -name '*.java')
