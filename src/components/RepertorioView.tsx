@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Music, Search, Plus, ExternalLink, FileText, Video, Radio, Edit2, Trash2, X, RefreshCw } from 'lucide-react';
 import { AppDataState, Musica } from '../types';
+import { SharedSongSearch } from './SharedSongSearch';
+import type { SharedSongDetail } from '../services/sharedSongBank';
 
 interface RepertorioViewProps {
   appData: AppDataState;
@@ -8,6 +10,8 @@ interface RepertorioViewProps {
   onAddMusica: (musica: Omit<Musica, 'id'>) => void;
   onEditMusica: (id: string, musica: Omit<Musica, 'id'>) => void;
   onDeleteMusica: (id: string) => void;
+  onAddSharedSong: (song: SharedSongDetail, scheduleId?: string) => Promise<string>;
+  onBaseUpdateChoice: (song: Musica, atualizar: boolean) => Promise<void>;
 }
 
 export const RepertorioView: React.FC<RepertorioViewProps> = ({
@@ -16,6 +20,8 @@ export const RepertorioView: React.FC<RepertorioViewProps> = ({
   onAddMusica,
   onEditMusica,
   onDeleteMusica,
+  onAddSharedSong,
+  onBaseUpdateChoice,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -156,6 +162,24 @@ export const RepertorioView: React.FC<RepertorioViewProps> = ({
         )}
       </div>
 
+      {isLeader && (
+        <SharedSongSearch repertorio={appData.repertorio} schedules={appData.escalas}
+          addLabel="Adicionar" onAdd={onAddSharedSong} />
+      )}
+
+      {(() => {
+        const refs = appData.repertorio.filter(m => m.bankId);
+        if (!refs.length) return null;
+        const bytes = refs.reduce((acc, m) => acc + (m.baseSizeBytes || 0), 0);
+        const pendentes = refs.filter(m => m.baseNovaFingerprint).length;
+        return (
+          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-900 font-semibold">
+            {refs.length} música(s) por referência à base compartilhada · ~{(bytes / 1024).toFixed(0)} KB de letra/cifra não duplicados no banco do ministério
+            {pendentes ? ` · ${pendentes} com melhoria da base aguardando tua escolha` : ' · base em dia'}
+          </div>
+        );
+      })()}
+
       {/* Search & Tags Filters */}
       <div className="space-y-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
         <div className="relative">
@@ -222,9 +246,13 @@ export const RepertorioView: React.FC<RepertorioViewProps> = ({
                     <p className="text-xs text-slate-500 font-medium mt-0.5">{song.artista_original}</p>
                   </div>
 
-                  <span className="px-3 py-1 rounded-xl bg-slate-100 text-amber-800 font-extrabold text-xs border border-slate-200 shrink-0">
-                    Tom: {song.tom}
-                  </span>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    {song.tom && <span className="px-3 py-1 rounded-xl bg-slate-100 text-amber-800 font-extrabold text-xs border border-slate-200">Tom: {song.tom}</span>}
+                    {!!song.bpm && <span className="text-[10px] font-extrabold text-slate-500">{song.bpm} BPM</span>}
+                    {song.lyricsOnly
+                      ? <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10px] font-extrabold text-rose-700">Só letra</span>
+                      : song.cifra ? <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-extrabold text-emerald-700">Letra + cifra</span> : null}
+                  </div>
                 </div>
 
                 {/* Tags */}
@@ -238,6 +266,22 @@ export const RepertorioView: React.FC<RepertorioViewProps> = ({
                   </div>
                 )}
               </div>
+
+              {song.baseNovaFingerprint && (
+                <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 text-xs text-amber-900 space-y-2">
+                  <p className="font-bold">A base compartilhada melhorou esta música. Tua edição local continua valendo por cima.</p>
+                  <div className="flex gap-2">
+                    <button onClick={() => onBaseUpdateChoice(song, true)} className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">Atualizar</button>
+                    <button onClick={() => onBaseUpdateChoice(song, false)} className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 font-extrabold">Manter minha edição</button>
+                  </div>
+                </div>
+              )}
+              {(song.letra || song.cifra) && (
+                <details className="text-xs">
+                  <summary className="font-extrabold text-amber-700 cursor-pointer">Ver {song.cifra ? 'letra e cifra' : 'letra'}</summary>
+                  <pre className="mt-2 whitespace-pre-wrap font-sans leading-relaxed text-slate-800 bg-slate-50 border border-slate-100 rounded-xl p-3 max-h-64 overflow-y-auto">{song.cifra || song.letra}</pre>
+                </details>
+              )}
 
               {/* Action Buttons & Links */}
               <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2">

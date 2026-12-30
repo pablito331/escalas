@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Calendar, Clock, Plus, Trash2, AlertTriangle, Check, Save, Send, Music } from 'lucide-react';
 import { AppDataState, Escala, Escalado, MusicaEscala, FuncaoMembro, StatusEscala } from '../types';
+import { SharedSongSearch } from './SharedSongSearch';
+import type { SharedSongDetail } from '../services/sharedSongBank';
+import { normalizeText } from '../services/sharedSongBank';
 
 interface EscalaFormProps {
   escalaIdToEdit?: string | null;
@@ -9,7 +12,7 @@ interface EscalaFormProps {
   onSaveEscala: (
     escalaData: Omit<Escala, 'id'>,
     escaladosList: Array<{ membro_id: string; funcao: string }>,
-    setlistList: Array<{ musica_id: string; ordem: number; tom_definido: string }>,
+    setlistList: Array<{ musica_id: string; ordem: number; tom_definido: string; shared?: SharedSongDetail }>,
     existingId?: string
   ) => void;
 }
@@ -87,7 +90,7 @@ export const EscalaForm: React.FC<EscalaFormProps> = ({
   const [volunteersList, setVolunteersList] = useState<VolunteerItem[]>(getInitialVolunteers);
 
   // Setlist state
-  const [setlistList, setSetlistList] = useState<Array<{ id: string; musica_id: string; ordem: number; tom_definido: string }>>(
+  const [setlistList, setSetlistList] = useState<Array<{ id: string; musica_id: string; ordem: number; tom_definido: string; shared?: SharedSongDetail }>>(
     existingSetlist.length > 0
       ? existingSetlist.map(s => ({ id: s.id, musica_id: s.musica_id, ordem: s.ordem, tom_definido: s.tom_definido }))
       : []
@@ -159,6 +162,14 @@ export const EscalaForm: React.FC<EscalaFormProps> = ({
     setSetlistList(prev => prev.filter((_, i) => i !== index));
   };
 
+  const handleAddSharedToSetlist = async (song: SharedSongDetail): Promise<string> => {
+    const existing = appData.repertorio.find(m => normalizeText(m.musica) === normalizeText(song.title) && normalizeText(m.artista_original) === normalizeText(song.artist));
+    const musicaId = existing?.id || `shared:${song.file}`;
+    if (setlistList.some(s => s.musica_id === musicaId)) return `"${song.title}" já está nesta escala — não dupliquei.`;
+    setSetlistList(prev => [...prev, { id: `song_${Date.now()}`, musica_id: musicaId, ordem: prev.length + 1, tom_definido: song.musicalKey || existing?.tom || '', shared: song }]);
+    return existing ? `"${song.title}" já era do ministério — reaproveitei nesta escala.` : `"${song.title}" entrou na playlist. Salva como rascunho ou publica.`;
+  };
+
   const handleSubmit = (finalStatus: StatusEscala) => {
     // Flatten volunteersList into individual { membro_id, funcao } pairs
     const validEscalados: Array<{ membro_id: string; funcao: string }> = [];
@@ -183,7 +194,7 @@ export const EscalaForm: React.FC<EscalaFormProps> = ({
         observacoes,
       },
       validEscalados,
-      validSetlist.map((s, idx) => ({ musica_id: s.musica_id, ordem: idx + 1, tom_definido: s.tom_definido })),
+      validSetlist.map((s, idx) => ({ musica_id: s.musica_id, ordem: idx + 1, tom_definido: s.tom_definido, shared: s.shared })),
       existingEscala?.id
     );
   };
@@ -418,6 +429,8 @@ export const EscalaForm: React.FC<EscalaFormProps> = ({
             </button>
           </div>
 
+          <SharedSongSearch repertorio={appData.repertorio} addLabel="Pôr na escala" onAdd={handleAddSharedToSetlist} />
+
           <div className="space-y-3">
             {setlistList.length === 0 ? (
               <p className="p-4 bg-slate-50 rounded-2xl text-xs text-slate-500 text-center border border-slate-200/80">
@@ -450,6 +463,9 @@ export const EscalaForm: React.FC<EscalaFormProps> = ({
                         }}
                         className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-bold focus:outline-none focus:border-amber-500"
                       >
+                        {slot.shared && !appData.repertorio.some(r => r.id === slot.musica_id) && (
+                          <option value={slot.musica_id}>{slot.shared.title} ({slot.shared.artist}) - Tom Orig: {slot.shared.musicalKey || '—'}{slot.shared.lyricsOnly ? ' · Só letra' : ''}</option>
+                        )}
                         {appData.repertorio.map(songItem => (
                           <option key={songItem.id} value={songItem.id}>
                             {songItem.musica} ({songItem.artista_original}) - Tom Orig: {songItem.tom}

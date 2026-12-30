@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ActiveTab, AppDataState, Escala, Escalado, GoogleUserProfile,
   Indisponibilidade, Membro, Musica, MusicaEscala, StatusConfirmacao,
@@ -21,7 +21,9 @@ import {
   gerarTokenConvite, garantirAbaPermissoes, lerPermissoes,
 } from './services/permissoes';
 import { registrarNoIndice, buscarMinisterioPorEmail, adicionarEmailNoIndice } from './services/indice';
-import { getUserMinistry, createMinistryFirestore, joinMinistryByCode, loadMinistryAppData, publishSchedule } from './services/firestoreData';
+import { getUserMinistry, createMinistryFirestore, joinMinistryByCode, loadMinistryAppData, publishSchedule, ensureSong, addSongToSchedule, saveScheduleWithSongs, updateSongReference } from './services/firestoreData';
+import type { SharedSongDetail } from './services/sharedSongBank';
+import { normalizeText, loadSharedSongIndex, resolveSharedDetail } from './services/sharedSongBank';
 import { lastLoadDiag } from './services/firestoreData';
 import { LoginView } from './components/LoginView';
 import { OnboardingView } from './components/OnboardingView';
@@ -195,8 +197,8 @@ export default function App() {
         setAppData(prev => ({
           ...prev,
           membros: d.members.filter((m:any)=>m.status==='approved').map((m:any)=>({id:m.id,nome:m.nome||'',email:m.email||'',telefone:m.telefone||'',funcoes:m.funcoes||[m.role==='leader'?'Líder':'Vocal'],ministerio:info.nome,ativo:true})),
-          repertorio: d.songs.map((m:any)=>({id:m.id,musica:m.titulo||m.musica||'',artista_original:m.artista||'',tom:m.tom||'',link_cifra:'',link_audio:'',link_video:'',tags:m.tags||[]})),
-          escalas: d.schedules.map((e:any)=>({id:e.id,data:e.data||'',horario:e.hora||e.horario||'',tipo_culto:e.titulo||'Culto',status:(e.status==='rascunho'?'rascunho':'publicada') as const,observacoes:e.observacoes||''})),
+          repertorio: d.songs.map((m:any)=>({id:m.id,musica:m.titulo||m.musica||'',artista_original:m.artista||'',tom:m.overrides?.tom||m.tom||'',link_cifra:'',link_audio:'',link_video:'',tags:m.overrides?.tags||m.tags||[],letra:m.overrides?.letra||m.letra||'',cifra:m.overrides?.cifra||m.cifra||'',bpm:m.overrides?.bpm||m.tempoBpm||0,lyricsOnly:!!m.lyricsOnly,bankId:m.bankId||undefined,fingerprint:m.fingerprint||undefined,baseSizeBytes:m.baseSizeBytes||0,overrides:m.overrides||undefined,baseDismissedFingerprint:m.baseDismissedFingerprint||undefined})),
+          escalas: d.schedules.map((e:any)=>({id:e.id,data:e.data||'',horario:e.hora||e.horario||'',tipo_culto:e.titulo||'Culto',status:(e.status==='rascunho'?'rascunho':'publicada') as 'rascunho'|'publicada',observacoes:e.observacoes||''})),
           repertorioEscala: d.scheduleSongs.map((r:any)=>({id:r.id,escala_id:r.scheduleId,musica_id:r.songId,ordem:r.ordem,tom_definido:r.tomDefinido||''})),
         }));
         if (lastLoadDiag) setDiag('Leitura do banco: ' + lastLoadDiag);
@@ -221,8 +223,8 @@ export default function App() {
       setAppData(prev => ({
         ...prev,
         membros: d.members.filter((m:any)=>m.status==='approved').map((m:any)=>({id:m.id,nome:m.nome||'',email:m.email||'',telefone:m.telefone||'',funcoes:m.funcoes||[m.role==='leader'?'Líder':'Vocal'],ministerio:prev.membros[0]?.ministerio||'',ativo:true})),
-        repertorio: d.songs.map((m:any)=>({id:m.id,musica:m.titulo||m.musica||'',artista_original:m.artista||'',tom:m.tom||'',link_cifra:'',link_audio:'',link_video:'',tags:m.tags||[]})),
-        escalas: d.schedules.map((e:any)=>({id:e.id,data:e.data||'',horario:e.hora||e.horario||'',tipo_culto:e.titulo||'Culto',status:(e.status==='rascunho'?'rascunho':'publicada') as const,observacoes:e.observacoes||''})),
+        repertorio: d.songs.map((m:any)=>({id:m.id,musica:m.titulo||m.musica||'',artista_original:m.artista||'',tom:m.overrides?.tom||m.tom||'',link_cifra:'',link_audio:'',link_video:'',tags:m.overrides?.tags||m.tags||[],letra:m.overrides?.letra||m.letra||'',cifra:m.overrides?.cifra||m.cifra||'',bpm:m.overrides?.bpm||m.tempoBpm||0,lyricsOnly:!!m.lyricsOnly,bankId:m.bankId||undefined,fingerprint:m.fingerprint||undefined,baseSizeBytes:m.baseSizeBytes||0,overrides:m.overrides||undefined,baseDismissedFingerprint:m.baseDismissedFingerprint||undefined})),
+        escalas: d.schedules.map((e:any)=>({id:e.id,data:e.data||'',horario:e.hora||e.horario||'',tipo_culto:e.titulo||'Culto',status:(e.status==='rascunho'?'rascunho':'publicada') as 'rascunho'|'publicada',observacoes:e.observacoes||''})),
         repertorioEscala: d.scheduleSongs.map((r:any)=>({id:r.id,escala_id:r.scheduleId,musica_id:r.songId,ordem:r.ordem,tom_definido:r.tomDefinido||''})),
       }));
       if (lastLoadDiag) setDiag('Leitura do banco: ' + lastLoadDiag);
@@ -454,7 +456,7 @@ export default function App() {
         const mid = await createMinistryFirestore({ ...user, uid }, nome, codigo);
         const info: MinisterioInfo = { spreadsheet_id: 'fs:' + mid, nome, codigo, lider_email: user.email, lider_nome: user.name, membros: [] };
         setMinisterio(info); setSpreadsheetId(info.spreadsheet_id);
-        localStorage.setItem(STORAGE_KEYS.SPREADSHEET_ID, info.spreadsheet_id); localStorage.setItem('escalas_ministry_id', found.ministryId);
+        localStorage.setItem(STORAGE_KEYS.SPREADSHEET_ID, info.spreadsheet_id); localStorage.setItem('escalas_ministry_id', mid);
         setAppData(prev => ({ ...prev, membros: [{ id: uid, nome: user.name, email: user.email, telefone: '', funcoes: ['Líder'], ministerio: nome, ativo: true }] }));
         showToast(`Ministério "${nome}" criado! Código de convite: ${codigo}`);
         setSession({ stage: 'app', role: 'lider', ministerio: info });
@@ -674,13 +676,55 @@ export default function App() {
     showToast(status === 'sim' ? 'Presença confirmada!' : 'Aviso registrado.');
   };
 
-  const handleSaveEscala = (
+  const ministryIdAtual = () => {
+    const sid = localStorage.getItem(STORAGE_KEYS.SPREADSHEET_ID) || '';
+    return sid.startsWith('fs:') ? sid.slice(3) : localStorage.getItem('escalas_ministry_id');
+  };
+  const handleSaveEscala = async (
     escalaData: Omit<Escala, 'id'>,
     escaladosList: Array<{ membro_id: string; funcao: string }>,
-    setlistList: Array<{ musica_id: string; ordem: number; tom_definido: string }>,
+    setlistList: Array<{ musica_id: string; ordem: number; tom_definido: string; shared?: SharedSongDetail }>,
     existingId?: string
   ) => {
-    const escalaId = existingId || `esc_${Date.now()}`;
+    let escalaId = existingId || `esc_${Date.now()}`;
+    const mid = ministryIdAtual();
+    let songIdMap = new Map<string, string>();
+    if (mid) {
+      try {
+        const itens = setlistList.map((item) => {
+          const local = appData.repertorio.find((m) => m.id === item.musica_id);
+          const sh = item.shared;
+          return {
+            titulo: sh?.title || local?.musica || '', artista: sh?.artist || local?.artista_original || '',
+            tom: sh?.musicalKey || local?.tom || '', tempo_bpm: sh?.bpm || local?.bpm || null,
+            // Da base: só referência. Local sem base: mantém letra/cifra próprias.
+            letra: sh ? '' : (local?.letra || ''), cifra: sh ? '' : (local?.cifra || ''),
+            bankId: sh?.bankId || local?.bankId || '', fingerprint: sh?.fingerprint || local?.fingerprint || '',
+            baseSizeBytes: sh?.sizeBytes || local?.baseSizeBytes || 0, overrides: local?.overrides || {},
+            tags: sh?.tags || local?.tags || [], lyricsOnly: sh?.lyricsOnly || local?.lyricsOnly || false,
+            fonte: sh ? 'banco-compartilhado' : '', tomDefinido: item.tom_definido, _localId: item.musica_id,
+          };
+        }).filter((i) => i.titulo);
+        const salvo = await saveScheduleWithSongs(mid,
+          { titulo: escalaData.tipo_culto, data: escalaData.data, hora: escalaData.horario, status: escalaData.status, observacoes: escalaData.observacoes },
+          itens, existingId);
+        escalaId = salvo.scheduleId;
+        itens.forEach((item, idx) => songIdMap.set(item._localId, salvo.musicas[idx]?.songId || item._localId));
+        // Músicas novas do banco entram no repertório local já com o id do Firestore.
+        const novas: Musica[] = [];
+        setlistList.forEach((item) => {
+          const realId = songIdMap.get(item.musica_id);
+          if (item.shared && realId && !appData.repertorio.some((m) => m.id === realId)) {
+            novas.push({ id: realId, musica: item.shared.title, artista_original: item.shared.artist, tom: item.shared.musicalKey, link_cifra: '', link_audio: '', link_video: '', tags: item.shared.tags, letra: item.shared.lyrics, cifra: item.shared.chords, bpm: item.shared.bpm, lyricsOnly: item.shared.lyricsOnly, bankId: item.shared.bankId, fingerprint: item.shared.fingerprint, baseSizeBytes: item.shared.sizeBytes });
+          }
+        });
+        if (novas.length) setAppData(prev => ({ ...prev, repertorio: [...novas, ...prev.repertorio.filter(m => !novas.some(n => n.id === m.id))] }));
+      } catch (e: any) {
+        setDiag('Salvar escala no banco falhou: ' + (e?.code || e?.message || e));
+        showToast('Não consegui salvar no banco. Confira a internet.');
+        return;
+      }
+    }
     const newEscala: Escala = { ...escalaData, id: escalaId };
     const newEscalados: Escalado[] = escaladosList.map((item, idx) => ({
       id: `escd_${escalaId}_${idx}`, escala_id: escalaId,
@@ -688,7 +732,7 @@ export default function App() {
     }));
     const newSetlist: MusicaEscala[] = setlistList.map((item, idx) => ({
       id: `re_${escalaId}_${idx}`, escala_id: escalaId,
-      musica_id: item.musica_id, ordem: item.ordem, tom_definido: item.tom_definido,
+      musica_id: songIdMap.get(item.musica_id) || item.musica_id, ordem: item.ordem, tom_definido: item.tom_definido,
     }));
     setAppData(prev => {
       const next = {
@@ -737,6 +781,99 @@ export default function App() {
     const newSong: Musica = { ...musica, id: `mus_${Date.now()}` };
     setAppData(prev => { const next = { ...prev, repertorio: [newSong, ...prev.repertorio] }; syncToSheetIfConnected(next); return next; });
     showToast('Música adicionada!');
+  };
+  // Resolve referências da base: letra/cifra vêm da base (cache offline no
+  // aparelho); melhoria da base propaga sozinha, salvo edição local (override),
+  // aí vira Atualizar/Manter minha edição.
+  const bankResolvedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const pendentes = appData.repertorio.filter(m => m.bankId && !bankResolvedRef.current.has(`${m.bankId}@${m.fingerprint || ''}`));
+    if (!pendentes.length) return;
+    pendentes.forEach(m => bankResolvedRef.current.add(`${m.bankId}@${m.fingerprint || ''}`));
+    (async () => {
+      let index: any[] = [];
+      try { index = await loadSharedSongIndex(); } catch { /* offline: usa cache */ }
+      const mid = ministryIdAtual();
+      for (const m of pendentes) {
+        const entry = index.find((e: any) => e.bankId === m.bankId);
+        const temOverride = !!(m.overrides && Object.keys(m.overrides).length);
+        const baseMelhorou = !!(entry?.fingerprint && m.fingerprint && entry.fingerprint !== m.fingerprint);
+        try {
+          const detail = entry ? await resolveSharedDetail(entry) : null;
+          if (!detail) continue;
+          if (baseMelhorou && !temOverride && mid) {
+            try { await updateSongReference(mid, m.id, { fingerprint: entry.fingerprint, baseSizeBytes: entry.sizeBytes }); } catch {}
+          }
+          setAppData(prev => ({ ...prev, repertorio: prev.repertorio.map(x => x.id !== m.id ? x : {
+            ...x,
+            musica: detail.title, artista_original: detail.artist,
+            tom: x.overrides?.tom || detail.musicalKey || x.tom,
+            bpm: x.overrides?.bpm || detail.bpm || x.bpm,
+            tags: x.overrides?.tags || detail.tags,
+            letra: x.overrides?.letra || detail.lyrics,
+            cifra: x.overrides?.cifra || detail.chords,
+            lyricsOnly: detail.lyricsOnly,
+            baseSizeBytes: entry?.sizeBytes || x.baseSizeBytes,
+            fingerprint: baseMelhorou && !temOverride ? entry.fingerprint : x.fingerprint,
+            baseNovaFingerprint: baseMelhorou && temOverride && x.baseDismissedFingerprint !== entry.fingerprint ? entry.fingerprint : undefined,
+          }) }));
+        } catch { /* sem rede e sem cache: fica só a referência */ }
+      }
+    })();
+  }, [appData.repertorio]);
+
+  const handleBaseUpdateChoice = async (song: Musica, atualizar: boolean) => {
+    const mid = ministryIdAtual();
+    const nova = song.baseNovaFingerprint;
+    if (!nova) return;
+    if (mid) {
+      try {
+        await updateSongReference(mid, song.id, atualizar
+          ? { fingerprint: nova, baseDismissedFingerprint: '' }
+          : { baseDismissedFingerprint: nova });
+      } catch (e: any) { setDiag('Salvar escolha falhou: ' + (e?.code || e?.message || e)); return; }
+    }
+    bankResolvedRef.current.delete(`${song.bankId}@${song.fingerprint || ''}`);
+    setAppData(prev => ({ ...prev, repertorio: prev.repertorio.map(x => x.id !== song.id ? x : {
+      ...x, baseNovaFingerprint: undefined,
+      fingerprint: atualizar ? nova : x.fingerprint,
+      baseDismissedFingerprint: atualizar ? undefined : nova,
+      // Atualizar: relê da base na próxima resolução; overrides continuam valendo.
+      letra: atualizar ? (x.overrides?.letra || '') : x.letra,
+      cifra: atualizar ? (x.overrides?.cifra || '') : x.cifra,
+    }) }));
+    showToast(atualizar ? 'Base atualizada, tua edição local continua.' : 'Mantive tua edição.');
+  };
+
+  const handleAddSharedSong = async (song: SharedSongDetail, scheduleId?: string): Promise<string> => {
+    const mid = ministryIdAtual();
+    const payload = { titulo: song.title, artista: song.artist, tom: song.musicalKey, tempo_bpm: song.bpm || null, bankId: song.bankId, fingerprint: song.fingerprint, baseSizeBytes: song.sizeBytes, tags: song.tags, lyricsOnly: song.lyricsOnly, fonte: 'banco-compartilhado' };
+    let realId = appData.repertorio.find((m) => normalizeText(m.musica) === normalizeText(song.title) && normalizeText(m.artista_original) === normalizeText(song.artist))?.id || '';
+    let reaproveitada = !!realId;
+    let jaNaEscala = false;
+    if (mid && scheduleId) {
+      const r = await addSongToSchedule(mid, scheduleId, payload);
+      realId = r.songId; reaproveitada = r.reaproveitada; jaNaEscala = r.jaNaEscala;
+    } else if (mid) {
+      const r: any = await ensureSong(mid, payload);
+      realId = r.id; reaproveitada = !!r.reaproveitada;
+    }
+    if (!realId) realId = `mus_${Date.now()}`;
+    const musicaLocal: Musica = { id: realId, musica: song.title, artista_original: song.artist, tom: song.musicalKey, link_cifra: '', link_audio: '', link_video: '', tags: song.tags, letra: song.lyrics, cifra: song.chords, bpm: song.bpm, lyricsOnly: song.lyricsOnly, bankId: song.bankId, fingerprint: song.fingerprint, baseSizeBytes: song.sizeBytes };
+    setAppData(prev => {
+      let next = { ...prev, repertorio: [musicaLocal, ...prev.repertorio.filter(m => m.id !== realId)] };
+      if (scheduleId) {
+        const ja = prev.repertorioEscala.some(re => re.escala_id === scheduleId && re.musica_id === realId);
+        const ordem = prev.repertorioEscala.filter(re => re.escala_id === scheduleId).length + 1;
+        next = { ...next,
+          escalas: prev.escalas.map(e => e.id === scheduleId ? { ...e, status: 'rascunho' as const } : e),
+          repertorioEscala: ja ? prev.repertorioEscala : [...prev.repertorioEscala, { id: `${scheduleId}_${ordem}`, escala_id: scheduleId, musica_id: realId, ordem, tom_definido: song.musicalKey }] };
+      }
+      syncToSheetIfConnected(next);
+      return next;
+    });
+    if (scheduleId) return jaNaEscala ? `"${song.title}" já estava nessa escala — não dupliquei.` : `"${song.title}" entrou na escala como rascunho. Revisa e publica quando estiver pronta.`;
+    return reaproveitada ? `"${song.title}" já estava no ministério — reaproveitei e completei o que faltava.` : `"${song.title}" entrou no repertório do ministério.`;
   };
   const handleEditMusica = (id: string, musica: Omit<Musica, 'id'>) => {
     setAppData(prev => { const next = { ...prev, repertorio: prev.repertorio.map(m => m.id === id ? { ...musica, id } : m) }; syncToSheetIfConnected(next); return next; });
@@ -940,7 +1077,7 @@ export default function App() {
         )}
         {activeTab === 'repertorio' && (
           <RepertorioView appData={appData} isLeader={isLeader}
-            onAddMusica={handleAddMusica} onEditMusica={handleEditMusica} onDeleteMusica={handleDeleteMusica} />
+            onAddMusica={handleAddMusica} onEditMusica={handleEditMusica} onDeleteMusica={handleDeleteMusica} onAddSharedSong={handleAddSharedSong} onBaseUpdateChoice={handleBaseUpdateChoice} />
         )}
         {activeTab === 'membros' && (
           <MembrosView appData={appData} isLeader={isLeader} currentUserEmail={user?.email}

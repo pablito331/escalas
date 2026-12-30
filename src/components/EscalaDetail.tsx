@@ -425,6 +425,8 @@ export const EscalaDetail: React.FC<EscalaDetailProps> = ({
                           <span className="px-2.5 py-0.5 rounded-lg bg-slate-100 text-amber-800 font-extrabold text-[11px] border border-slate-200">
                             Tom: {item.tom_definido || song.tom}
                           </span>
+                          {!!song.bpm && <span className="text-[10px] text-slate-400 font-semibold">{song.bpm} BPM</span>}
+                          {song.lyricsOnly && <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[10px] font-extrabold text-rose-700">Só letra</span>}
                           {song.tags && song.tags.length > 0 && (
                             <span className="text-[10px] text-slate-400 font-semibold">
                               #{song.tags[0]}
@@ -434,6 +436,12 @@ export const EscalaDetail: React.FC<EscalaDetailProps> = ({
                       </div>
                     </div>
 
+                    {(song.letra || song.cifra) && (
+                      <details className="text-xs w-full sm:w-auto">
+                        <summary className="font-extrabold text-amber-700 cursor-pointer">Ver {song.cifra ? 'letra e cifra' : 'letra'}</summary>
+                        <pre className="mt-2 whitespace-pre-wrap font-sans leading-relaxed text-slate-800 bg-slate-50 border border-slate-100 rounded-xl p-3 max-h-72 overflow-y-auto min-w-[280px]">{song.cifra || song.letra}</pre>
+                      </details>
+                    )}
                     {/* Links to Cifra, Audio, Video */}
                     <div className="flex items-center gap-2 self-end sm:self-center">
                       {song.link_cifra && (

@@ -52,6 +52,17 @@ export interface Musica {
   link_audio: string;
   link_video: string;
   tags: string[];
+  letra?: string;
+  cifra?: string;
+  bpm?: number;
+  lyricsOnly?: boolean;
+  // Referência à base compartilhada: letra/cifra moram lá, aqui só overrides.
+  bankId?: string;
+  fingerprint?: string;
+  baseSizeBytes?: number;
+  overrides?: { tom?: string; bpm?: number; tags?: string[]; notas?: string; letra?: string; cifra?: string };
+  baseNovaFingerprint?: string; // base melhorou e há edição local: Atualizar/Manter
+  baseDismissedFingerprint?: string;
 }
 
 export interface MusicaEscala {

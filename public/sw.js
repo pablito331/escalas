@@ -1,4 +1,4 @@
-const CACHE_NAME = 'escalalouvor-v11';
+const CACHE_NAME = 'escalalouvor-v12';
 const APP_SHELL = [
   '/escalas/',
   '/escalas/index.html',
@@ -39,6 +39,20 @@ self.addEventListener('fetch', (event) => {
     url.hostname.includes('firebase') ||
     event.request.method !== 'GET'
   ) {
+    return;
+  }
+
+  // Banco compartilhado de músicas: stale-while-revalidate p/ funcionar offline
+  if (url.hostname === 'pablito331.github.io' && url.pathname.includes('/musica-e-pads/songs/')) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        const rede = fetch(event.request).then((res) => {
+          if (res && res.status === 200) { const c = res.clone(); caches.open(CACHE_NAME).then((cache) => cache.put(event.request, c)); }
+          return res;
+        }).catch(() => cached);
+        return cached || rede;
+      })
+    );
     return;
   }
 
