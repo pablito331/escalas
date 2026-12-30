@@ -3,10 +3,11 @@ import { Sparkles, Music } from 'lucide-react';
 
 interface LoginViewProps {
   isLoading: boolean;
+  errorMessage?: string | null;
   onGoogleLogin: () => void;
 }
 
-export const LoginView: React.FC<LoginViewProps> = ({ isLoading, onGoogleLogin }) => {
+export const LoginView: React.FC<LoginViewProps> = ({ isLoading, errorMessage, onGoogleLogin }) => {
   return (
     <div className="min-h-screen bg-[#0f172a] flex flex-col items-center justify-center px-4">
       {/* Background decoration */}
@@ -85,8 +86,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ isLoading, onGoogleLogin }
             )}
           </button>
 
+          {errorMessage && <p className="text-center text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">{errorMessage}</p>}
           <p className="text-center text-xs text-slate-500 leading-relaxed">
-            Ao entrar, você concorda com o uso do Google Sheets para armazenar os dados do seu ministério.
+            Entramos só com seu nome e email. Nada de planilha sem você pedir.
           </p>
         </div>
 

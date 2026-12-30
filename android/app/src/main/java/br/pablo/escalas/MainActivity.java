@@ -6,6 +6,7 @@ public class MainActivity extends Activity{
   WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setDatabaseEnabled(true);
   s.setCacheMode(WebSettings.LOAD_DEFAULT);s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(true);
   s.setMediaPlaybackRequiresUserGesture(false);
+  w.addJavascriptInterface(new Object(){},"AndroidEscalas");
   w.setWebViewClient(new WebViewClient(){
    public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){String u=r.getUrl().toString();
     if(u.contains("pablito331.github.io/escalas")||u.contains("firebaseapp.com")||u.contains("accounts.google.com"))return false;

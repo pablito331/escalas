@@ -9,13 +9,16 @@ service cloud.firestore {
     function leader(mid) {
       return member(mid) && get(/databases/$(database)/documents/ministries/$(mid)/members/$(request.auth.uid)).data.role in ['leader','admin'];
     }
+    match /users/{uid} {
+      allow read, write: if signedIn() && uid == request.auth.uid;
+    }
     match /ministries/{mid} {
-      allow read: if member(mid);
+      allow read: if signedIn(); // nome/codigo p/ entrar por convite; membros e dados seguem protegidos
       allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
       allow update, delete: if leader(mid);
       match /members/{uid} {
         allow read: if member(mid) || (signedIn() && uid == request.auth.uid);
-        allow create: if signedIn() && uid == request.auth.uid && request.resource.data.status == 'pending';
+        allow create: if signedIn() && uid == request.auth.uid && (request.resource.data.status == 'pending' || get(/databases/$(database)/documents/ministries/$(mid)).data.ownerUid == request.auth.uid);
         allow update: if leader(mid) || (signedIn() && uid == request.auth.uid && resource.data.status == 'pending');
         allow delete: if leader(mid);
       }

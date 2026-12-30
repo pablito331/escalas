@@ -14,13 +14,14 @@ import {
   createDefaultSpreadsheet, fetchSpreadsheetData, writeFullAppDataToSheet,
 } from './services/googleSheets';
 import {
-  googleSignInWithFirebase, getOAuthClientId, logout as firebaseLogout,
+  googleSignInWithFirebase, consumeRedirectResult, watchAuthUser, logout as firebaseLogout,
 } from './services/firebaseAuth';
 import {
   registrarUsuario, buscarPermissaoUsuario, carregarMinisterioInfo,
   gerarTokenConvite, garantirAbaPermissoes, lerPermissoes,
 } from './services/permissoes';
 import { registrarNoIndice, buscarMinisterioPorEmail, adicionarEmailNoIndice } from './services/indice';
+import { getUserMinistry, createMinistryFirestore, joinMinistryByCode, loadMinistryAppData } from './services/firestoreData';
 import { LoginView } from './components/LoginView';
 import { OnboardingView } from './components/OnboardingView';
 import { AguardandoView } from './components/AguardandoView';
@@ -86,6 +87,7 @@ export default function App() {
   });
 
   const [isLoading, setIsLoading] = useState(false);
+  const [uid, setUid] = useState<string | null>(() => localStorage.getItem('escalas_uid'));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isVerificando, setIsVerificando] = useState(false);
@@ -171,13 +173,44 @@ export default function App() {
   };
 
   // ── Determinar sessão ao iniciar ──────────────────────────────────────────
+  const resolverFirestore = useCallback(async (u: GoogleUserProfile, userUid: string) => {
+    try {
+      const found: any = await getUserMinistry(userUid);
+      if (!found) { setSession({ stage: 'onboarding' }); return; }
+      const info: MinisterioInfo = {
+        spreadsheet_id: 'fs:' + found.ministryId,
+        nome: found.ministry.nome || 'Ministério', codigo: found.ministry.codigo || '',
+        lider_email: found.ministry.liderEmail || '', lider_nome: found.ministry.liderNome || '', membros: [],
+      };
+      setMinisterio(info); setSpreadsheetId(info.spreadsheet_id);
+      localStorage.setItem(STORAGE_KEYS.SPREADSHEET_ID, info.spreadsheet_id);
+      if (!found.member || found.member.status !== 'approved') {
+        setSession({ stage: 'aguardando_aprovacao', ministerio: info }); return;
+      }
+      try {
+        const d: any = await loadMinistryAppData(found.ministryId);
+        setAppData(prev => ({
+          ...prev,
+          membros: d.members.filter((m:any)=>m.status==='approved').map((m:any)=>({id:m.id,nome:m.nome||'',email:m.email||'',telefone:m.telefone||'',funcoes:m.funcoes||[m.role==='leader'?'Líder':'Vocal'],ministerio:info.nome,ativo:true})),
+          repertorio: d.songs.map((m:any)=>({id:m.id,musica:m.titulo||m.musica||'',artista_original:m.artista||'',tom:m.tom||'',link_cifra:'',link_audio:'',link_video:'',tags:m.tags||[]})),
+          escalas: d.schedules.map((e:any)=>({id:e.id,data:e.data||'',horario:e.hora||e.horario||'',tipo_culto:e.titulo||'Culto',status:'publicada',observacoes:''})),
+          repertorioEscala: d.scheduleSongs.map((r:any)=>({id:r.id,escala_id:r.scheduleId,musica_id:r.songId,ordem:r.ordem,tom_definido:r.tomDefinido||''})),
+        }));
+      } catch (e) { console.warn('load firestore', e); }
+      setSession({ stage: 'app', role: found.member.role === 'leader' ? 'lider' : 'membro', ministerio: info });
+    } catch (e: any) {
+      setErrorMessage('Não foi possível carregar seu ministério. Verifique a internet e tente de novo.');
+      setSession({ stage: 'onboarding' });
+    }
+  }, []);
+
   const resolverSessao = useCallback(async (
     u: GoogleUserProfile,
     token: string,
     sheetId: string | null
   ) => {
     // Super admin
-    if (u.email.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase()) {
+    if (u.email.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase() && new URLSearchParams(location.search).has('admin')) {
       setSession({ stage: 'super_admin' });
       return;
     }
@@ -243,11 +276,34 @@ export default function App() {
 
   // Ao montar: restaura sessão do cache ou resolve via planilha
   useEffect(() => {
+    let alive = true;
+    const timeout = setTimeout(() => { if (alive) setSession(prev => prev.stage === 'loading' ? { stage: 'login' } : prev); }, 8000);
+    (async () => {
+      const redir = await consumeRedirectResult().catch(() => null);
+      if (redir?.user && alive) {
+        setUser(redir.user); setUid(redir.user.uid);
+        localStorage.setItem('escalas_uid', redir.user.uid);
+        localStorage.setItem(STORAGE_KEYS.USER_PROFILE, JSON.stringify(redir.user));
+        await resolverFirestore(redir.user, redir.user.uid);
+        return;
+      }
+      const unsub = watchAuthUser(async (fu) => {
+        if (!alive || !fu) return;
+        // Ja logado no Firebase (ex.: voltou do redirect): entra sem pedir login de novo.
+        if (sessionStorage.getItem('escalas_login_redirect') || !localStorage.getItem(STORAGE_KEYS.MINISTERIO)) {
+          sessionStorage.removeItem('escalas_login_redirect');
+          setUser(fu); setUid(fu.uid); localStorage.setItem('escalas_uid', fu.uid);
+          localStorage.setItem(STORAGE_KEYS.USER_PROFILE, JSON.stringify(fu));
+          await resolverFirestore(fu, fu.uid);
+        }
+      });
+      setTimeout(() => unsub(), 10000);
+    })();
     const savedRole = localStorage.getItem(STORAGE_KEYS.SESSION_ROLE);
 
     if (user && ministerio && savedRole) {
       // Sessão em cache — entra direto sem ir na planilha
-      if (user.email.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase()) {
+      if (user.email.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase() && new URLSearchParams(location.search).has('admin')) {
         setSession({ stage: 'super_admin' });
       } else {
         setSession({ stage: 'app', role: savedRole as any, ministerio });
@@ -276,58 +332,30 @@ export default function App() {
         spreadsheet_id: 'local', nome: 'Modo Local', codigo: 'LOCAL',
         lider_email: user.email, lider_nome: user.name, membros: [],
       }});
-    } else {
+    } else if (!sessionStorage.getItem('escalas_login_redirect')) {
       setSession({ stage: 'login' });
     }
+    return () => { alive = false; clearTimeout(timeout); };
   }, []);
 
   // ── Login Google ──────────────────────────────────────────────────────────
   const handleGoogleLogin = async () => {
-    setIsLoading(true);
-    setErrorMessage(null);
+    setIsLoading(true); setErrorMessage(null);
     try {
       const result = await googleSignInWithFirebase();
-      if (result?.accessToken) {
-        setAccessToken(result.accessToken);
-        setUser(result.user);
-        localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, result.accessToken);
-        localStorage.setItem(STORAGE_KEYS.USER_PROFILE, JSON.stringify(result.user));
-        await resolverSessao(result.user, result.accessToken, spreadsheetId);
+      setUser(result.user); setUid(result.user.uid);
+      localStorage.setItem('escalas_uid', result.user.uid);
+      localStorage.setItem(STORAGE_KEYS.USER_PROFILE, JSON.stringify(result.user));
+      if (result.accessToken) { setAccessToken(result.accessToken); localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, result.accessToken); }
+      await resolverFirestore(result.user, result.user.uid);
+    } catch (e: any) {
+      if (e?.message !== 'REDIRECTING') {
+        setErrorMessage(e?.code === 'auth/unauthorized-domain'
+          ? 'Este endereço ainda não foi autorizado no login Google. Avise o líder.'
+          : (e?.message || 'Erro ao fazer login. Tente de novo.'));
+        setSession({ stage: 'login' });
       }
-    } catch (firebaseErr: any) {
-      const clientId = getOAuthClientId();
-      if (window.google?.accounts?.oauth2 && clientId) {
-        const client = window.google.accounts.oauth2.initTokenClient({
-          client_id: clientId,
-          scope: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/drive.file',
-          callback: async (response: any) => {
-            setIsLoading(false);
-            if (response.access_token) {
-              setAccessToken(response.access_token);
-              localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, response.access_token);
-              try {
-                const userRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
-                  headers: { Authorization: `Bearer ${response.access_token}` },
-                });
-                if (userRes.ok) {
-                  const ud = await userRes.json();
-                  const profile: GoogleUserProfile = { email: ud.email, name: ud.name, picture: ud.picture };
-                  setUser(profile);
-                  localStorage.setItem(STORAGE_KEYS.USER_PROFILE, JSON.stringify(profile));
-                  await resolverSessao(profile, response.access_token, spreadsheetId);
-                }
-              } catch {}
-            }
-          },
-          error_callback: () => { setIsLoading(false); },
-        });
-        client.requestAccessToken();
-        return;
-      }
-      setErrorMessage(firebaseErr?.message || 'Erro ao fazer login.');
-    } finally {
-      setIsLoading(false);
-    }
+    } finally { setIsLoading(false); }
   };
 
   const handleLogout = () => {
@@ -362,7 +390,22 @@ export default function App() {
 
   // ── Criar ministério ──────────────────────────────────────────────────────
   const handleCriarMinisterio = async (nome: string, codigo: string) => {
-    if (!user || !accessToken) return;
+    if (!user) return;
+    if (uid) {
+      setIsLoading(true); setErrorMessage(null);
+      try {
+        const mid = await createMinistryFirestore({ ...user, uid }, nome, codigo);
+        const info: MinisterioInfo = { spreadsheet_id: 'fs:' + mid, nome, codigo, lider_email: user.email, lider_nome: user.name, membros: [] };
+        setMinisterio(info); setSpreadsheetId(info.spreadsheet_id);
+        localStorage.setItem(STORAGE_KEYS.SPREADSHEET_ID, info.spreadsheet_id);
+        setAppData(prev => ({ ...prev, membros: [{ id: uid, nome: user.name, email: user.email, telefone: '', funcoes: ['Líder'], ministerio: nome, ativo: true }] }));
+        showToast(`Ministério "${nome}" criado! Código de convite: ${codigo}`);
+        setSession({ stage: 'app', role: 'lider', ministerio: info });
+      } catch (e: any) { setErrorMessage(e.message || 'Erro ao criar ministério.'); }
+      finally { setIsLoading(false); }
+      return;
+    }
+    if (!accessToken) return;
     setIsLoading(true);
     setErrorMessage(null);
     try {
@@ -425,7 +468,20 @@ export default function App() {
 
   // ── Entrar em ministério existente ────────────────────────────────────────
   const handleEntrarMinisterio = async (sheetId: string, codigo: string) => {
-    if (!user || !accessToken) return;
+    if (!user) return;
+    if (uid && (!sheetId || sheetId === codigo)) {
+      setIsLoading(true); setErrorMessage(null);
+      try {
+        const found: any = await joinMinistryByCode({ ...user, uid }, codigo);
+        const info: MinisterioInfo = { spreadsheet_id: 'fs:' + found.ministryId, nome: found.ministry.nome || 'Ministério', codigo: found.ministry.codigo || codigo, lider_email: found.ministry.liderEmail || '', lider_nome: found.ministry.liderNome || '', membros: [] };
+        setMinisterio(info); setSpreadsheetId(info.spreadsheet_id);
+        if (found.member?.status === 'approved') setSession({ stage: 'app', role: found.member.role === 'leader' ? 'lider' : 'membro', ministerio: info });
+        else setSession({ stage: 'aguardando_aprovacao', ministerio: info });
+      } catch (e: any) { setErrorMessage(e.message || 'Código inválido. Confira com seu líder.'); }
+      finally { setIsLoading(false); }
+      return;
+    }
+    if (!accessToken) return;
     setIsLoading(true);
     setErrorMessage(null);
     try {
@@ -484,6 +540,7 @@ export default function App() {
 
   // ── Verificar aprovação ───────────────────────────────────────────────────
   const handleVerificarAprovacao = async () => {
+    if (user && uid) { setIsVerificando(true); await resolverFirestore(user, uid); setIsVerificando(false); return; }
     if (!user || !accessToken || !spreadsheetId) return;
     setIsVerificando(true);
     try {
@@ -505,7 +562,7 @@ export default function App() {
 
   // ── Sync & dados ──────────────────────────────────────────────────────────
   const syncToSheetIfConnected = async (newData: AppDataState) => {
-    if (!spreadsheetId || !accessToken || accessToken === 'local-demo') return;
+    if (!spreadsheetId || spreadsheetId.startsWith('fs:') || !accessToken || accessToken === 'local-demo') return;
     if (!navigator.onLine) return; // #12 não tenta sync offline
     setSyncStatus('saving');
     try {
@@ -656,7 +713,6 @@ export default function App() {
       }
     );
   };
-  };
   const handleAddDisponibilidade = (membroId: string, dataIndisponivel: string, motivo: string) => {
     const newInd: Indisponibilidade = { id: `ind_${Date.now()}`, membro_id: membroId, data_indisponivel: dataIndisponivel, motivo };
     setAppData(prev => { const next = { ...prev, disponibilidades: [newInd, ...prev.disponibilidades] }; syncToSheetIfConnected(next); return next; });
@@ -709,10 +765,10 @@ export default function App() {
   }
 
   if (session.stage === 'login') {
-    return <LoginView isLoading={isLoading} onGoogleLogin={handleGoogleLogin} />;
+    return <LoginView isLoading={isLoading} errorMessage={errorMessage} onGoogleLogin={handleGoogleLogin} />;
   }
 
-  if (session.stage === 'onboarding' && user && accessToken) {
+  if (session.stage === 'onboarding' && user) {
     return (
       <OnboardingView
         user={user}
@@ -737,7 +793,7 @@ export default function App() {
     );
   }
 
-  if (session.stage === 'super_admin' && user && accessToken) {
+  if (session.stage === 'super_admin' && user) {
     return <SuperAdminView user={user} accessToken={accessToken} onLogout={handleLogout} />;
   }
   // ── App principal ─────────────────────────────────────────────────────────

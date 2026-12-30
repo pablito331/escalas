@@ -49,3 +49,46 @@ export const listSchedules = async (mid: string) =>
 export const listScheduleSongs = async (mid: string, scheduleId: string) =>
   (await getDocs(query(col(mid, "scheduleSongs"), where("scheduleId", "==", scheduleId))))
     .docs.map((d) => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => a.ordem - b.ordem);
+
+// ── Ministerio do usuario (login -> onboarding/app, sem planilha) ──
+import { getDoc, updateDoc } from "firebase/firestore";
+export async function getUserMinistry(uid: string) {
+  const u = await getDoc(doc(db(), "users", uid));
+  if (!u.exists() || !u.data().ministryId) return null;
+  const mid = u.data().ministryId as string;
+  const [min, mem] = await Promise.all([
+    getDoc(doc(db(), "ministries", mid)),
+    getDoc(doc(db(), "ministries", mid, "members", uid)),
+  ]);
+  if (!min.exists()) return null;
+  return { ministryId: mid, ministry: min.data(), member: mem.exists() ? mem.data() : null };
+}
+export async function createMinistryFirestore(user: any, nome: string, codigo: string) {
+  const ref = await addDoc(collection(db(), "ministries"), {
+    nome, codigo: codigo.toUpperCase(), ownerUid: user.uid,
+    liderEmail: user.email, liderNome: user.name, criadoEm: serverTimestamp(),
+  });
+  await setDoc(doc(db(), "ministries", ref.id, "members", user.uid), {
+    uid: user.uid, nome: user.name, email: user.email, role: "leader", status: "approved", criadoEm: serverTimestamp(),
+  });
+  await setDoc(doc(db(), "users", user.uid), { ministryId: ref.id, email: user.email, nome: user.name });
+  return ref.id;
+}
+export async function joinMinistryByCode(user: any, codigo: string) {
+  const snap = await getDocs(query(collection(db(), "ministries"), where("codigo", "==", codigo.trim().toUpperCase())));
+  if (snap.empty) throw new Error("Código de ministério não encontrado. Confira com seu líder.");
+  const min = snap.docs[0];
+  const memRef = doc(db(), "ministries", min.id, "members", user.uid);
+  const existing = await getDoc(memRef);
+  if (!existing.exists()) {
+    await setDoc(memRef, { uid: user.uid, nome: user.name, email: user.email, role: "member", status: "pending", criadoEm: serverTimestamp() });
+  }
+  await setDoc(doc(db(), "users", user.uid), { ministryId: min.id, email: user.email, nome: user.name });
+  return { ministryId: min.id, ministry: min.data(), member: existing.exists() ? existing.data() : { status: "pending", role: "member" } };
+}
+export async function loadMinistryAppData(mid: string) {
+  const [members, schedules, songs, scheduleSongs, availability] = await Promise.all(
+    ["members","schedules","songs","scheduleSongs","availability"].map(async (c) =>
+      (await getDocs(col(mid, c))).docs.map((d) => ({ id: d.id, ...d.data() }))));
+  return { members, schedules, songs, scheduleSongs, availability };
+}

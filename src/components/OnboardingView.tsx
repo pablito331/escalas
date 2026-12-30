@@ -47,10 +47,9 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
     if (!token) return;
 
     const decoded = decodificarTokenConvite(token);
-    if (!decoded) {
-      return;
-    }
-    await onEntrarMinisterio(decoded.spreadsheetId, decoded.codigo);
+    // Aceita codigo curto do ministerio (Firestore) ou token antigo de planilha.
+    if (decoded) await onEntrarMinisterio(decoded.spreadsheetId, decoded.codigo);
+    else await onEntrarMinisterio(token.toUpperCase(), token.toUpperCase());
   };
 
   const handleCopiar = (texto: string) => {

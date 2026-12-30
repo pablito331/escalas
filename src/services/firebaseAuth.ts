@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
+import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
 
 // Configuracao web publica do Firebase (identificadores publicos, nao segredos).
 // Variaveis de ambiente, quando presentes, substituem estes padroes.
@@ -16,11 +16,14 @@ const firebaseConfig = {
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);
 
+// Login padrao: so email/perfil (escopos nao sensiveis, sem tela de app nao verificado).
+// Sheets/Drive so sao pedidos depois, em acao explicita de reserva (requestSheetsAccess).
 const provider = new GoogleAuthProvider();
-provider.addScope('https://www.googleapis.com/auth/spreadsheets');
-provider.addScope('https://www.googleapis.com/auth/drive.file');
 provider.addScope('https://www.googleapis.com/auth/userinfo.email');
 provider.addScope('https://www.googleapis.com/auth/userinfo.profile');
+provider.setCustomParameters({ prompt: 'select_account' });
+
+export const isWebView = () => /; wv\)|Version\/[\d.]+ Chrome\/[\d.]+ Mobile/.test(navigator.userAgent) || !!(window as any).AndroidEscalas;
 
 let cachedAccessToken: string | null = null;
 let isSigningIn = false;
@@ -46,32 +49,62 @@ export const initAuthListener = (
   });
 };
 
+function profileOf(u: User) {
+  return { name: u.displayName || u.email || 'Usuário', email: u.email || '', picture: u.photoURL || undefined, uid: u.uid };
+}
+
 export async function googleSignInWithFirebase(): Promise<{
-  user: { name: string; email: string; picture?: string };
+  user: { name: string; email: string; picture?: string; uid: string };
   accessToken: string;
 }> {
+  // No APK/WebView popup abre janela branca: usar redirect na mesma janela.
+  if (isWebView()) {
+    sessionStorage.setItem('escalas_login_redirect', '1');
+    await signInWithRedirect(auth, provider);
+    throw new Error('REDIRECTING');
+  }
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    const token = credential?.accessToken;
-
-    if (!token) {
-      throw new Error('Não foi possível obter o Token de Acesso do Google.');
+    const token = GoogleAuthProvider.credentialFromResult(result)?.accessToken || '';
+    cachedAccessToken = token || null;
+    return { user: profileOf(result.user), accessToken: token };
+  } catch (e: any) {
+    if (['auth/popup-blocked','auth/popup-closed-by-user','auth/cancelled-popup-request','auth/operation-not-supported-in-this-environment'].includes(e?.code)) {
+      sessionStorage.setItem('escalas_login_redirect', '1');
+      await signInWithRedirect(auth, provider);
+      throw new Error('REDIRECTING');
     }
+    throw e;
+  } finally { isSigningIn = false; }
+}
 
-    cachedAccessToken = token;
+// Chamar ao abrir o app: conclui login por redirect e devolve usuario logado, se houver.
+export async function consumeRedirectResult() {
+  try {
+    const result = await getRedirectResult(auth);
+    if (result?.user) {
+      const token = GoogleAuthProvider.credentialFromResult(result)?.accessToken || '';
+      cachedAccessToken = token || null;
+      return { user: profileOf(result.user), accessToken: token };
+    }
+  } catch (e) { console.warn('redirect result', e); }
+  return null;
+}
 
-    const userProfile = {
-      name: result.user.displayName || result.user.email || 'Usuário',
-      email: result.user.email || '',
-      picture: result.user.photoURL || undefined,
-    };
+export function watchAuthUser(cb: (u: {name:string;email:string;picture?:string;uid:string}|null) => void) {
+  return onAuthStateChanged(auth, (u) => cb(u ? profileOf(u) : null));
+}
 
-    return { user: userProfile, accessToken: token };
-  } finally {
-    isSigningIn = false;
-  }
+// Reserva planilha: escopos sensiveis so nesta acao explicita do usuario.
+export async function requestSheetsAccess(): Promise<string> {
+  const p = new GoogleAuthProvider();
+  p.addScope('https://www.googleapis.com/auth/spreadsheets');
+  p.addScope('https://www.googleapis.com/auth/drive.file');
+  const result = await signInWithPopup(auth, p);
+  const token = GoogleAuthProvider.credentialFromResult(result)?.accessToken || '';
+  cachedAccessToken = token || null;
+  return token;
 }
 
 export function getOAuthClientId(): string {
