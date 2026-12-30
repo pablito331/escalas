@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function member(mid) {
+      return signedIn() && exists(/databases/$(database)/documents/ministries/$(mid)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/ministries/$(mid)/members/$(request.auth.uid)).data.status == 'approved';
+    }
+    function leader(mid) {
+      return member(mid) && get(/databases/$(database)/documents/ministries/$(mid)/members/$(request.auth.uid)).data.role in ['leader','admin'];
+    }
+    match /ministries/{mid} {
+      allow read: if member(mid);
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if leader(mid);
+      match /members/{uid} {
+        allow read: if member(mid) || (signedIn() && uid == request.auth.uid);
+        allow create: if signedIn() && uid == request.auth.uid && request.resource.data.status == 'pending';
+        allow update: if leader(mid) || (signedIn() && uid == request.auth.uid && resource.data.status == 'pending');
+        allow delete: if leader(mid);
+      }
+      match /{col}/{doc} {
+        allow read: if member(mid);
+        allow write: if member(mid) && col in ['schedules','scheduleMembers','songs','scheduleSongs','availability'];
+      }
+    }
+  }
+}
