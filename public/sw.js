@@ -1,4 +1,4 @@
-const CACHE_NAME = 'escalalouvor-v10';
+const CACHE_NAME = 'escalalouvor-v11';
 const APP_SHELL = [
   '/escalas/',
   '/escalas/index.html',
@@ -11,7 +11,7 @@ const APP_SHELL = [
 // ── Install: cacheia o app shell ──────────────────────────────────────────────
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+    caches.open(CACHE_NAME).then((cache) => Promise.allSettled(APP_SHELL.map((u) => cache.add(u))))
   );
   self.skipWaiting();
 });
