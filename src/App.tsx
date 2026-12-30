@@ -185,7 +185,7 @@ export default function App() {
         lider_email: found.ministry.liderEmail || '', lider_nome: found.ministry.liderNome || '', membros: [],
       };
       setMinisterio(info); setSpreadsheetId(info.spreadsheet_id);
-      localStorage.setItem(STORAGE_KEYS.SPREADSHEET_ID, info.spreadsheet_id);
+      localStorage.setItem(STORAGE_KEYS.SPREADSHEET_ID, info.spreadsheet_id); localStorage.setItem('escalas_ministry_id', found.ministryId);
       if (!found.member || found.member.status !== 'approved') {
         setSession({ stage: 'aguardando_aprovacao', ministerio: info }); return;
       }
@@ -211,7 +211,8 @@ export default function App() {
   // Musicas e Pads aparece sem precisar sair e logar de novo.
   const recarregarFirestore = useCallback(async () => {
     const sid = localStorage.getItem(STORAGE_KEYS.SPREADSHEET_ID) || '';
-    const mid = sid.startsWith('fs:') ? sid.slice(3) : localStorage.getItem('escalas_ministry_id');
+    let mid = sid.startsWith('fs:') ? sid.slice(3) : localStorage.getItem('escalas_ministry_id');
+    if (!mid && uid) { try { const f:any = await getUserMinistry(uid); if (f) { mid = f.ministryId; localStorage.setItem('escalas_ministry_id', mid); } } catch {} }
     if (!mid || !navigator.onLine) return;
     try {
       const d: any = await loadMinistryAppData(mid);
@@ -223,7 +224,7 @@ export default function App() {
         repertorioEscala: d.scheduleSongs.map((r:any)=>({id:r.id,escala_id:r.scheduleId,musica_id:r.songId,ordem:r.ordem,tom_definido:r.tomDefinido||''})),
       }));
     } catch (e) { console.warn('recarregar firestore', e); }
-  }, []);
+  }, [uid]);
   useEffect(() => {
     if (session.stage !== 'app') return;
     recarregarFirestore();
@@ -450,7 +451,7 @@ export default function App() {
         const mid = await createMinistryFirestore({ ...user, uid }, nome, codigo);
         const info: MinisterioInfo = { spreadsheet_id: 'fs:' + mid, nome, codigo, lider_email: user.email, lider_nome: user.name, membros: [] };
         setMinisterio(info); setSpreadsheetId(info.spreadsheet_id);
-        localStorage.setItem(STORAGE_KEYS.SPREADSHEET_ID, info.spreadsheet_id);
+        localStorage.setItem(STORAGE_KEYS.SPREADSHEET_ID, info.spreadsheet_id); localStorage.setItem('escalas_ministry_id', found.ministryId);
         setAppData(prev => ({ ...prev, membros: [{ id: uid, nome: user.name, email: user.email, telefone: '', funcoes: ['Líder'], ministerio: nome, ativo: true }] }));
         showToast(`Ministério "${nome}" criado! Código de convite: ${codigo}`);
         setSession({ stage: 'app', role: 'lider', ministerio: info });

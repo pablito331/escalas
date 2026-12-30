@@ -19,7 +19,10 @@ export const EscalasList: React.FC<EscalasListProps> = ({
   const [statusFilter, setStatusFilter] = useState<'todas' | StatusEscala>('todas');
   const [timePeriod, setTimePeriod] = useState<'proximas' | 'passadas' | 'todas'>('todas');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Hoje no fuso do aparelho (nao UTC): escala de hoje conta como proxima.
+  const _now = new Date();
+  const todayStr = `${_now.getFullYear()}-${String(_now.getMonth()+1).padStart(2,'0')}-${String(_now.getDate()).padStart(2,'0')}`;
+  const dataDia = (d:any) => String(d||'').slice(0,10);
 
   const filteredEscalas = appData.escalas.filter(escala => {
     // Non-leaders only see published schedules unless viewing overall list
@@ -31,10 +34,10 @@ export const EscalasList: React.FC<EscalasListProps> = ({
       return false;
     }
 
-    if (timePeriod === 'proximas' && escala.data < todayStr) {
+    if (timePeriod === 'proximas' && dataDia(escala.data) < todayStr) {
       return false;
     }
-    if (timePeriod === 'passadas' && escala.data >= todayStr) {
+    if (timePeriod === 'passadas' && dataDia(escala.data) >= todayStr) {
       return false;
     }
 
@@ -156,8 +159,16 @@ export const EscalasList: React.FC<EscalasListProps> = ({
           <Calendar className="w-10 h-10 text-slate-400 mx-auto mb-3" />
           <h3 className="text-base font-bold text-slate-800">Nenhuma escala encontrada</h3>
           <p className="text-xs text-slate-500 mt-1">
-            Tente ajustar os filtros de busca ou crie uma nova escala para este período.
+            {appData.escalas.length > 0
+              ? `Há ${appData.escalas.length} escala(s) no ministério, fora deste filtro.`
+              : 'Tente ajustar os filtros de busca ou crie uma nova escala para este período.'}
           </p>
+          {appData.escalas.length > 0 && timePeriod !== 'todas' && (
+            <button onClick={() => { setTimePeriod('todas'); setStatusFilter('todas'); setSearchTerm(''); }}
+              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400 transition-colors">
+              Ver todas as escalas
+            </button>
+          )}
           {isLeader && (
             <button
               onClick={onCreateEscala}
