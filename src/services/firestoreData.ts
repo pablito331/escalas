@@ -69,8 +69,9 @@ export async function createMinistryFirestore(user: any, nome: string, codigo: s
     liderEmail: user.email, liderNome: user.name, criadoEm: serverTimestamp(),
   });
   await setDoc(doc(db(), "ministries", ref.id, "members", user.uid), {
-    uid: user.uid, nome: user.name, email: user.email, role: "leader", status: "approved", criadoEm: serverTimestamp(),
+    uid: user.uid, nome: user.name, email: user.email, role: "leader", status: "pending", criadoEm: serverTimestamp(),
   });
+  await updateDoc(doc(db(), "ministries", ref.id, "members", user.uid), { status: "approved" });
   await setDoc(doc(db(), "users", user.uid), { ministryId: ref.id, email: user.email, nome: user.name });
   return ref.id;
 }
