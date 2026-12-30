@@ -1,8 +1,11 @@
-const CACHE_NAME = 'escalalouvor-v6';
+const CACHE_NAME = 'escalalouvor-v7';
 const APP_SHELL = [
   '/escalas/',
   '/escalas/index.html',
   '/escalas/manifest.json',
+  '/escalas/icon-180.png',
+  '/escalas/icon-192.png',
+  '/escalas/icon-512.png',
 ];
 
 // ── Install: cacheia o app shell ──────────────────────────────────────────────
