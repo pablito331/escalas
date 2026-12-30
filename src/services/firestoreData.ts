@@ -53,9 +53,14 @@ export const listScheduleSongs = async (mid: string, scheduleId: string) =>
 // ── Ministerio do usuario (login -> onboarding/app, sem planilha) ──
 import { getDoc, updateDoc } from "firebase/firestore";
 export async function getUserMinistry(uid: string) {
-  const u = await getDoc(doc(db(), "users", uid));
-  if (!u.exists() || !u.data().ministryId) return null;
-  const mid = u.data().ministryId as string;
+  let mid: string | null = null;
+  try { const u = await getDoc(doc(db(), "users", uid)); if (u.exists()) mid = u.data().ministryId || null; } catch {}
+  if (!mid) mid = localStorage.getItem("escalas_ministry_id");
+  if (!mid) {
+    const own = await getDocs(query(collection(db(), "ministries"), where("ownerUid", "==", uid)));
+    if (!own.empty) mid = own.docs[0].id;
+  }
+  if (!mid) return null;
   const [min, mem] = await Promise.all([
     getDoc(doc(db(), "ministries", mid)),
     getDoc(doc(db(), "ministries", mid, "members", uid)),
@@ -72,11 +77,12 @@ export async function createMinistryFirestore(user: any, nome: string, codigo: s
     uid: user.uid, nome: user.name, email: user.email, role: "leader", status: "pending", criadoEm: serverTimestamp(),
   });
   await updateDoc(doc(db(), "ministries", ref.id, "members", user.uid), { status: "approved" });
-  await setDoc(doc(db(), "users", user.uid), { ministryId: ref.id, email: user.email, nome: user.name });
+  localStorage.setItem("escalas_ministry_id", ref.id);
+  try { await setDoc(doc(db(), "users", user.uid), { ministryId: ref.id, email: user.email, nome: user.name }); } catch {}
   return ref.id;
 }
 export async function joinMinistryByCode(user: any, codigo: string) {
-  const snap = await getDocs(query(collection(db(), "ministries"), where("codigo", "==", codigo.trim().toUpperCase())));
+  let snap; try { snap = await getDocs(query(collection(db(), "ministries"), where("codigo", "==", codigo.trim().toUpperCase()))); } catch { throw new Error("Não foi possível buscar o ministério agora. Tente de novo em instantes."); }
   if (snap.empty) throw new Error("Código de ministério não encontrado. Confira com seu líder.");
   const min = snap.docs[0];
   const memRef = doc(db(), "ministries", min.id, "members", user.uid);
@@ -84,7 +90,8 @@ export async function joinMinistryByCode(user: any, codigo: string) {
   if (!existing.exists()) {
     await setDoc(memRef, { uid: user.uid, nome: user.name, email: user.email, role: "member", status: "pending", criadoEm: serverTimestamp() });
   }
-  await setDoc(doc(db(), "users", user.uid), { ministryId: min.id, email: user.email, nome: user.name });
+  localStorage.setItem("escalas_ministry_id", min.id);
+  try { await setDoc(doc(db(), "users", user.uid), { ministryId: min.id, email: user.email, nome: user.name }); } catch {}
   return { ministryId: min.id, ministry: min.data(), member: existing.exists() ? existing.data() : { status: "pending", role: "member" } };
 }
 export async function loadMinistryAppData(mid: string) {
